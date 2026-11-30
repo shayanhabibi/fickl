@@ -31,7 +31,7 @@ let ``Path.GetDirectoryName works`` () =
 
 [<Fact>]
 let ``Path.GetDirectoryName preserves the root`` () =
-    Path.GetDirectoryName("/foo")
+    Path.GetDirectoryName("/foo").Replace('\\', '/')
     |> equal "/"
 
 [<Fact>]
