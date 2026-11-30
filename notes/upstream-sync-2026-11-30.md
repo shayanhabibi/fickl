@@ -12,6 +12,8 @@ Fickl base `da587ffa1`. Upstream reviewed through `9b00df16e`. The merge parent 
 | Delegate overload names | Use length-prefixed parameter types where the strict suffix must disambiguate overloads. Preserve existing exported names on the legacy suffix path. |
 | Incremental compilation | Test for unfinished compilations before reusing generated output. Keep Fickl's incremental graph, file timestamp checks, redirects, and cache rules. |
 | Python generated names | Use upstream's deterministic context-local naming and remove the compile-server global counter reset. |
-| FCS, SDK and interpolation | Keep the Fickl compiler service and .NET 10 SDK. Its interpolation lowering deliberately preserves PrintfFormat. The newer lowering and its compensating Fable transform (`fc54353af`) belong together. Retain the current analyzer toolchain for this sync. |
+| FCS, SDK and interpolation | Use the resynced Ranvier FCS at `426b465f56` with Fickl’s existing .NET 10 SDK. The service preserves the PrintfFormat tree and ports upstream diagnostics for function-valued holes. The newer lowering and its compensating Fable transform (`fc54353af`) belong together. Retain the current analyzer toolchain for this sync. |
 
 The [compiler-service comparison](benchmarks/fcs-2026-11/README.md) contains the measured trade-offs. The [native AST notes](../src/Fickl.AST/README.md) describe how to extend the compiler while retaining the published plugin types.
+
+The [resync measurements](https://github.com/shayanhabibi/fickle-fsharp/tree/947f07ec29/fcs/benchmarks/upstream-sync-2026-11-30) compare the vendored DLL with upstream FCS and Ranvier.AutoComplete 0.1.8.
