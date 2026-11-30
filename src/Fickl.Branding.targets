@@ -5,7 +5,7 @@
         Namespaces and assembly names are deliberately left as Fable.* to keep upstream merges cheap.
     -->
     <PropertyGroup>
-        <FicklVersion>0.13.0</FicklVersion>
+        <FicklVersion>0.14.0</FicklVersion>
         <PackageProjectUrl>https://github.com/shayanhabibi/fickl</PackageProjectUrl>
         <RepositoryUrl>https://github.com/shayanhabibi/fickl.git</RepositoryUrl>
         <PackageTags>fsharp;fickl;fable;javascript;typescript;python;f#;js</PackageTags>
@@ -21,7 +21,7 @@
         <Version>$(FicklVersion)</Version>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Fable.Cli' OR '$(MSBuildProjectName)' == 'Fickl.Core' OR '$(MSBuildProjectName)' == 'Fable.AST' OR '$(MSBuildProjectName)' == 'Fable.Compiler' OR '$(MSBuildProjectName)' == 'Fable.PublishUtils'">
+    <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Fable.Cli' OR '$(MSBuildProjectName)' == 'Fickl.Core' OR '$(MSBuildProjectName)' == 'Fickl.AST' OR '$(MSBuildProjectName)' == 'Fable.Compiler' OR '$(MSBuildProjectName)' == 'Fable.PublishUtils'">
         <!-- Keep upstream assembly versions for binary plugin compatibility. -->
         <PackageVersion>$(FicklVersion)</PackageVersion>
     </PropertyGroup>
@@ -32,7 +32,7 @@
 
     <!-- EasyBuild assigns both Version and PackageVersion from upstream changelogs during the build. -->
     <Target Name="FicklRestorePackageVersion" AfterTargets="SetVersionFromCurrentRelease"
-        Condition="'$(MSBuildProjectName)' == 'Fable.Cli' OR '$(MSBuildProjectName)' == 'Fickl.Core' OR '$(MSBuildProjectName)' == 'Fable.AST' OR '$(MSBuildProjectName)' == 'Fable.Compiler' OR '$(MSBuildProjectName)' == 'Fable.PublishUtils'">
+        Condition="'$(MSBuildProjectName)' == 'Fable.Cli' OR '$(MSBuildProjectName)' == 'Fickl.Core' OR '$(MSBuildProjectName)' == 'Fickl.AST' OR '$(MSBuildProjectName)' == 'Fable.Compiler' OR '$(MSBuildProjectName)' == 'Fable.PublishUtils'">
         <PropertyGroup>
             <PackageVersion>$(FicklVersion)</PackageVersion>
         </PropertyGroup>
@@ -110,8 +110,8 @@
         <PackageId>Fickl.Compiler</PackageId>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Fable.AST'">
-        <PackageId>Fickl.AST</PackageId>
+    <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Fickl.AST'">
+        <Version>$(FicklVersion)</Version>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Fable.PublishUtils'">

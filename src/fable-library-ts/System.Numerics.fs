@@ -252,7 +252,12 @@ type Complex(real: float, imaginary: float) =
 // A float32 is a JavaScript number, so a result can differ from .NET in its last bits until it is stored in a
 // Float32Array. Matrix4x4 follows the row-vector convention of .NET: a point is transformed as `v * M`.
 
-[<Sealed; AllowNullLiteral>]
+// The .NET build checks these struct surrogates with null checking enabled. Marking Vector2 and Vector3
+// nullable there makes overload resolution for their vector constructors grow exponentially.
+#if FABLE_COMPILER_TYPESCRIPT || FABLE_COMPILER_JAVASCRIPT
+[<AllowNullLiteral>]
+#endif
+[<Sealed>]
 type Vector2 =
     val mutable X: float32
     val mutable Y: float32
@@ -396,7 +401,11 @@ type Vector2 =
     interface IEquatable<Vector2> with
         member this.Equals(other: Vector2) = this.Equals(box other)
 
+#if FABLE_COMPILER_TYPESCRIPT || FABLE_COMPILER_JAVASCRIPT
 and [<Sealed; AllowNullLiteral>] Vector3 =
+#else
+and [<Sealed>] Vector3 =
+#endif
     val mutable X: float32
     val mutable Y: float32
     val mutable Z: float32

@@ -341,6 +341,11 @@ let tests =
         xs |> List.reduceBack (+)
         |> equal 3
 
+    testCase "List.reduceBack applies the reduction from the last element" <| fun () ->
+        List.reduceBack (-) [1; 2; 4] |> equal 3
+        List.reduceBack (+) ["a"; "b"; "c"] |> equal "abc"
+        List.reduceBack (-) [7] |> equal 7
+
     testCase "List.replicate works" <| fun () ->
         List.replicate 3 3
         |> List.sum |> equal 9
@@ -416,6 +421,27 @@ let tests =
         let xs = [1; 2]
         xs |> List.minBy (fun x -> -x)
         |> equal 2
+
+    testCase "List.minBy and List.maxBy keep the first of tied elements" <| fun () ->
+        let xs = [ "a", 1; "b", 0; "c", 0; "d", 1 ]
+        xs |> List.minBy snd |> equal ("b", 0)
+        xs |> List.maxBy snd |> equal ("a", 1)
+        xs |> List.minBy (fun _ -> 0) |> equal ("a", 1)
+
+    testCase "List.minBy and List.maxBy call the projection once per element" <| fun () ->
+        let mutable calls = 0
+        let f x = calls <- calls + 1; x
+        [ 5; 3; 8; 1; 9 ] |> List.minBy f |> equal 1
+        [ 5; 3; 8; 1; 9 ] |> List.maxBy f |> equal 9
+        calls |> equal 10
+
+    testCase "List.min and List.max keep the first of equal elements" <| fun () ->
+        List.min [ 1.0m; 1.00m ] |> string |> equal "1.0"
+        List.max [ 1.00m; 1.0m ] |> string |> equal "1.00"
+        // Computed, since the standalone compiler writes a -0. literal as 0
+        let negZero = 1. / System.Double.NegativeInfinity
+        1. / List.min [ negZero; 0. ] |> equal System.Double.NegativeInfinity
+        1. / List.max [ 0.; negZero ] |> equal System.Double.PositiveInfinity
 
     testCase "List.sum works" <| fun () ->
         [1; 2] |> List.sum
@@ -778,6 +804,16 @@ let tests =
         let xs = [1.; 2.; 3.; 4.]
         List.tryLast xs |> equal (Some 4.)
         List.tryLast [] |> equal None
+
+    testCase "List.groupBy keeps each NaN key in its own group" <| fun () ->
+        List.groupBy id [ System.Double.NaN; System.Double.NaN; 1.0; 1.0 ]
+        |> List.map (fun (k, v) -> System.Double.IsNaN k, List.length v)
+        |> equal [ true, 1; true, 1; false, 2 ]
+
+    testCase "List.countBy counts each NaN key separately" <| fun () ->
+        List.countBy id [ System.Double.NaN; System.Double.NaN; 1.0; 1.0 ]
+        |> List.map (fun (k, n) -> System.Double.IsNaN k, n)
+        |> equal [ true, 1; true, 1; false, 2 ]
 
     testCase "List.countBy works" <| fun () ->
         let xs = [1; 2; 3; 4]

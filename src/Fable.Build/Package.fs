@@ -68,5 +68,5 @@ Use the following commands to install them:
 - Fable.Cli: dotnet tool update fable --version {tempVersion} --add-source {packageDestination}
 - Fable.Compiler: dotnet add package Fable.Compiler --version {tempVersion} --source {packageDestination}
 - Fable.Core: dotnet add package Fable.Core --version {tempVersion} --source {packageDestination}
-- Fable.AST: dotnet add package Fable.AST --version {tempVersion} --source {packageDestination}
+- Fickl.AST: dotnet add package Fickl.AST --version {tempVersion} --source {packageDestination}
     """

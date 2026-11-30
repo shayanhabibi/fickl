@@ -160,43 +160,19 @@ export function getGenerics(t: TypeInfo): TypeInfo[] {
   return t.generics != null ? t.generics : [];
 }
 
-// Anonymous records keep an empty `fullname`, their identity is their fields.
 function isAnonRecord(t: TypeInfo): boolean {
-  return t.fullname === "" && t.fields != null;
-}
-
-// .NET names them `<>f__AnonymousType{hash of the field names}`{field count}`
-// and puts the field types in the generic arguments, so the name depends
-// only on the field names and the full name also on the field types.
-function anonRecordName(t: TypeInfo): string {
-  const fields = getRecordElements(t);
-  const hash = stringHash(fields.map(([k]) => k).join("\0")) >>> 0;
-  return "<>f__AnonymousType" + hash + "`" + fields.length;
-}
-
-function anonRecordGenerics(t: TypeInfo): TypeInfo[] {
-  return getRecordElements(t).map(([, fieldType]) => fieldType);
+  return t.fields != null && t.fullname.startsWith("<>f__");
 }
 
 export function getHashCode(t: TypeInfo): number {
-  if (isAnonRecord(t)) {
-    return combineHashCodes([stringHash(anonRecordName(t)), ...anonRecordGenerics(t).map(getHashCode)]);
-  }
   const fullnameHash = stringHash(t.fullname);
   const genHashes: number[] = getGenerics(t).map(getHashCode);
   return combineHashCodes([fullnameHash, ...genHashes]);
 }
 
 export function equals(t1: TypeInfo, t2: TypeInfo): boolean {
-  if (t1.fullname === "") { // Anonymous records
-    return t2.fullname === ""
-      && equalArraysWith(getRecordElements(t1),
-        getRecordElements(t2),
-        ([k1, v1], [k2, v2]) => k1 === k2 && equals(v1, v2));
-  } else {
-    return t1.fullname === t2.fullname
-      && equalArraysWith(getGenerics(t1), getGenerics(t2), equals);
-  }
+  return t1.fullname === t2.fullname
+    && equalArraysWith(getGenerics(t1), getGenerics(t2), equals);
 }
 
 export function class_type(
@@ -225,8 +201,8 @@ export function record_type(
   return t;
 }
 
-export function anonRecord_type(...fields: FieldInfo[]): TypeInfo {
-  return new TypeInfo("", undefined, undefined, undefined, () => fields);
+export function anonRecord_type(name: string, ...fields: FieldInfo[]): TypeInfo {
+  return new TypeInfo(name, fields.map(([, fieldType]) => fieldType), undefined, undefined, () => fields);
 }
 
 export function union_type(
@@ -348,7 +324,7 @@ export function name(info: FieldInfo | ParameterInfo | TypeInfo | CaseInfo | Met
     if (elemType != null) {
       return name(elemType) + "[]";
     } else if (isAnonRecord(info)) {
-      return anonRecordName(info);
+      return info.fullname;
     } else {
       const i = info.fullname.lastIndexOf(".");
       return i === -1 ? info.fullname : info.fullname.slice(i + 1);
@@ -362,8 +338,6 @@ export function fullName(t: TypeInfo): string {
   const elemType = getElementType(t);
   if (elemType != null) {
     return fullName(elemType) + "[]";
-  } else if (isAnonRecord(t)) {
-    return anonRecordName(t) + "[" + anonRecordGenerics(t).map((x) => fullName(x)).join(",") + "]";
   } else if (t.generics == null || t.generics.length === 0) {
     return t.fullname
   } else {
@@ -375,6 +349,8 @@ export function namespace(t: TypeInfo): string {
   const elemType = getElementType(t);
   if (elemType != null) {
     return namespace(elemType);
+  } else if (isAnonRecord(t)) {
+    return "";
   } else {
     const i = t.fullname.lastIndexOf(".");
     return i === -1 ? "" : t.fullname.slice(0, i);
@@ -479,7 +455,11 @@ export function isInstanceOfType(t: TypeInfo, o: any) {
  * but it should be enough for type comparison purposes
  */
 export function getGenericTypeDefinition(t: TypeInfo) {
-  return t.generics == null ? t : new TypeInfo(t.fullname, t.generics.map(() => obj_type));
+  if (t.generics == null) {
+    return t;
+  }
+  const generics = t.generics.map(() => obj_type);
+  return isAnonRecord(t) ? makeGenericType(t, generics) : new TypeInfo(t.fullname, generics);
 }
 
 export function getEnumUnderlyingType(t: TypeInfo): TypeInfo {
@@ -722,6 +702,10 @@ export function makeTuple(values: MutableArray<any>, _t: TypeInfo): any {
 }
 
 export function makeGenericType(t: TypeInfo, generics: TypeInfo[]): TypeInfo {
+  if (isAnonRecord(t)) {
+    const fields = getRecordElements(t).map(([key], i): FieldInfo => [key, generics[i]!]);
+    return anonRecord_type(t.fullname, ...fields);
+  }
   return new TypeInfo(
     t.fullname,
     generics,

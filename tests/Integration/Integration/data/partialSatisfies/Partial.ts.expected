@@ -44,7 +44,7 @@ export function Store__SetState_Z4FAF2805(_: Store, patch: Partial<State>): void
 
 export function bump(store: Store): void {
     Store__SetState_Z4FAF2805(store, {
-        count: Store__get_State(store).count + 1,
+        count: (Store__get_State(store).count + 1) | 0,
     } satisfies Partial<State>);
 }
 

@@ -62,7 +62,7 @@ let private version () =
 
 let private projects =
     [
-        "Fable.AST"
+        "Fickl.AST"
         "Fickl.Core"
         "Fable.Compiler"
         "Fable.PublishUtils"

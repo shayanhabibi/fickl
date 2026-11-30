@@ -4,7 +4,7 @@ import { int32_type, class_type, array_type, float64_type } from "./fable_module
 import { getCharAtIndex } from "./fable_modules/fable-library-js.5.27.0/String.js";
 
 export function Marked_read(a, i) {
-    return a[i + 1];
+    return a[(i + 1) | 0];
 }
 
 export function Marked_readLocal(a, i) {
@@ -12,7 +12,7 @@ export function Marked_readLocal(a, i) {
 }
 
 export function Marked_write(a, i, v) {
-    a[i + 1] = v;
+    a[(i + 1) | 0] = v;
 }
 
 export function Marked_writeLocal(a, i, v) {
@@ -20,47 +20,47 @@ export function Marked_writeLocal(a, i, v) {
 }
 
 export function Marked_getSet(a, i) {
-    a[i * 2] = a[i];
+    a[Math.imul(i, 2)] = a[i];
 }
 
 export function Marked_item(a, i) {
-    return a[i - 1] | 0;
+    return a[(i - 1) | 0] | 0;
 }
 
 export function Marked_grid(g, i, j) {
-    g[i][j + 1] = g[i][j];
+    g[i][(j + 1) | 0] = g[i][j];
 }
 
 export function Marked_resize(r, i) {
-    r[i + 1] = r[i];
+    r[(i + 1) | 0] = r[i];
 }
 
 export function Marked_stringRead(s, i) {
-    return s[i + 1];
+    return s[(i + 1) | 0];
 }
 
 export function Marked_stringChars(s, i) {
-    return s[i + 1];
+    return s[(i + 1) | 0];
 }
 
 export function Marked_iList(xs, i) {
-    xs[i + 1] = xs[i];
+    xs[(i + 1) | 0] = xs[i];
 }
 
 export function Marked_lambda(a) {
-    return initialize(3, (i) => a[i + 1], Float64Array);
+    return initialize(3, (i) => a[(i + 1) | 0], Float64Array);
 }
 
 export function Marked_comparer(a) {
     return {
         Compare(x, y) {
-            return (a[x + 1] - a[y + 1]) | 0;
+            return (a[(x + 1) | 0] - a[(y + 1) | 0]) | 0;
         },
     };
 }
 
 export function Marked_checkedAgain(a, i) {
-    return item(i + 1, a);
+    return item((i + 1) | 0, a);
 }
 
 export class Marked_Solver {
@@ -78,35 +78,35 @@ export function Marked_Solver_$ctor_52AF8430(data) {
 }
 
 export function Marked_Solver__At_Z524259A4(_, i) {
-    return _.data[i + 1];
+    return _.data[(i + 1) | 0];
 }
 
 export const Init_table = new Float64Array(4);
 
 for (let i = 0; i <= 2; i++) {
-    Init_table[i + 1] = i;
+    Init_table[(i + 1) | 0] = i;
 }
 
 export function Plain_read(a, i) {
-    return item(i + 1, a);
+    return item((i + 1) | 0, a);
 }
 
 export function Plain_stringRead(s, i) {
-    return getCharAtIndex(s, i + 1);
+    return getCharAtIndex(s, (i + 1) | 0);
 }
 
 export function Plain_iList(xs, i) {
-    setItem(xs, i + 1, xs[i] ?? item(i, xs));
+    setItem(xs, (i + 1) | 0, xs[i] ?? item(i, xs));
 }
 
 export function Plain_callsMarkedInline(a, i) {
-    return a[i + 1];
+    return a[(i + 1) | 0];
 }
 
 export const Plain_first = Init_table[1];
 
 export function MarkedCaller_callsPlainInline(a, i) {
-    return item(i + 1, a);
+    return item((i + 1) | 0, a);
 }
 
 export class Grid {
@@ -124,19 +124,19 @@ export function Grid_$ctor_52AF8430(cells) {
 }
 
 export function Grid__Fast_Z524259A4(_, i) {
-    return _.cells[i * 2];
+    return _.cells[Math.imul(i, 2)];
 }
 
 export function Grid__Safe_Z524259A4(_, i) {
-    return item(i * 2, _.cells);
+    return item(Math.imul(i, 2), _.cells);
 }
 
 export class Buffer {
     constructor(n) {
         this.n = (n | 0);
         this.data = (new Float64Array(this.n));
-        this.data[this.n - 1] = 1;
-        this.twice = (this.data[this.n - 1] * 2);
+        this.data[(this.n - 1) | 0] = 1;
+        this.twice = (this.data[(this.n - 1) | 0] * 2);
     }
 }
 
@@ -149,7 +149,7 @@ export function Buffer_$ctor_Z524259A4(n) {
 }
 
 export function Buffer__get_Last(_) {
-    return _.data[_.n - 1];
+    return _.data[(_.n - 1) | 0];
 }
 
 export function Buffer__get_Twice(_) {
@@ -171,11 +171,11 @@ export function Mixed_$ctor_52AF8430(d) {
 }
 
 export function Mixed__Fast_Z524259A4(_, i) {
-    return _.d[i + 1];
+    return _.d[(i + 1) | 0];
 }
 
 export function Mixed__Safe_Z524259A4(_, i) {
-    return item(i + 1, _.d);
+    return item((i + 1) | 0, _.d);
 }
 
 export function Mixed__get_Second(_) {
@@ -185,33 +185,33 @@ export function Mixed__get_Second(_) {
 export const PlainApp_data = new Float64Array(4);
 
 export function PlainApp_bump(i) {
-    setItem(PlainApp_data, i + 1, (PlainApp_data[i] ?? item(i, PlainApp_data)) + 1);
+    setItem(PlainApp_data, (i + 1) | 0, (PlainApp_data[i] ?? item(i, PlainApp_data)) + 1);
 }
 
 export function PlainApp_run() {
-    for (let i_2 = 0; i_2 <= (3 - 1); i_2++) {
+    for (let i_2 = 0; i_2 <= ((3 - 1) | 0); i_2++) {
         const i_1 = i_2 | 0;
-        setItem(PlainApp_data, i_1 + 1, (PlainApp_data[i_1] ?? item(i_1, PlainApp_data)) + 1);
+        setItem(PlainApp_data, (i_1 + 1) | 0, (PlainApp_data[i_1] ?? item(i_1, PlainApp_data)) + 1);
     }
 }
 
 export const MarkedApp_data = new Float64Array(4);
 
 export function MarkedApp_bump(i) {
-    MarkedApp_data[i + 1] = (MarkedApp_data[i] + 1);
+    MarkedApp_data[(i + 1) | 0] = (MarkedApp_data[i] + 1);
 }
 
 export function MarkedApp_run() {
-    for (let i_2 = 0; i_2 <= (3 - 1); i_2++) {
+    for (let i_2 = 0; i_2 <= ((3 - 1) | 0); i_2++) {
         const i_1 = i_2 | 0;
-        MarkedApp_data[i_1 + 1] = (MarkedApp_data[i_1] + 1);
+        MarkedApp_data[(i_1 + 1) | 0] = (MarkedApp_data[i_1] + 1);
     }
 }
 
 export function NestedCalls_viaPlainWrap(a, i) {
-    return a[i + 1];
+    return a[(i + 1) | 0];
 }
 
 export function NestedCalls_viaMarkedWrap(a, i) {
-    return item(i + 1, a);
+    return item((i + 1) | 0, a);
 }

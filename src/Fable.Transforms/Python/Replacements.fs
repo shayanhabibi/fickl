@@ -424,6 +424,9 @@ let toString com (ctx: Context) r (args: Expr list) =
         | Number _ -> Helper.LibCall(com, "exceptions", "to_string", String, [ head ], ?loc = r)
         | Array _
         | List _ -> Helper.LibCall(com, "exceptions", "seq_to_string", String, [ head ], ?loc = r)
+        | DeclaredTypeFullName Types.regexMatch -> getExpr r String head (makeIntConst 0)
+        | DeclaredTypeFullName Types.regexGroup ->
+            Helper.LibCall(com, "reg_exp", "group_value", String, [ head ], ?loc = r)
         // | DeclaredType(ent, _) when ent.IsFSharpUnion || ent.IsFSharpRecord || ent.IsValueType ->
         //     Helper.InstanceCall(head, "toString", String, [], ?loc=r)
         // | DeclaredType(ent, _) ->
@@ -1197,10 +1200,16 @@ let operators (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr o
             | Char -> "Range", "rangeChar", args
             | Number(Decimal, _) -> "Range", "rangeDecimal", addStep args
             | Number(BigInt, _) -> "Range", "range_big_int", addStep args
+            | Number(Int8, _) -> "Range", "rangeSByte", addStep args
+            | Number(UInt8, _) -> "Range", "rangeByte", addStep args
+            | Number(Int16, _) -> "Range", "rangeInt16", addStep args
+            | Number(UInt16, _) -> "Range", "rangeUInt16", addStep args
             | Number(Int32, _) -> "Range", "range_int32", addStep args
             | Number(UInt32, _) -> "Range", "range_uint32", addStep args
             | Number(Int64, _) -> "Range", "range_int64", addStep args
             | Number(UInt64, _) -> "Range", "range_uint64", addStep args
+            | Number(Float32, _) -> "Range", "rangeSingle", addStep args
+            | Number(Float64, _) -> "Range", "rangeFloat", addStep args
             | _ -> "Range", "rangeDouble", addStep args
 
         Helper.LibCall(com, modul, meth, t, args, i.SignatureArgTypes, ?loc = r) |> Some
@@ -2328,12 +2337,11 @@ let optionModule isStruct (com: ICompiler) (ctx: Context) r (t: Type) (i: CallIn
     | "OrElse", _ -> Helper.LibCall(com, "Option", "or_else", t, List.rev args, ?loc = r) |> Some
     | "OrElseWith", [ ifNoneThunk; opt ] -> Options.orElseWith com ctx r t ifNoneThunk opt |> Some
     | "Iterate", [ action; opt ] -> Options.iterate com ctx r t action opt |> Some
-    | ("Count" | "Contains" | "Exists" | "Fold" | "ForAll" as meth), _ ->
-        let meth =
-            match meth with
-            | "Count" -> "length"
-            | meth -> Naming.lowerFirst meth
-
+    | "Count", [ opt ] ->
+        IfThenElse(Test(opt, OptionTest true, None), makeIntConst 1, makeIntConst 0, r)
+        |> Some
+    | ("Contains" | "Exists" | "Fold" | "ForAll" as meth), _ ->
+        let meth = Naming.lowerFirst meth
         let args = args |> List.replaceLast (toArray None t)
         let args = injectArg com ctx r "Seq" meth i.GenericArgs args
 
@@ -2735,16 +2743,16 @@ let intrinsicFunctions (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisAr
     // reference: https://msdn.microsoft.com/visualfsharpdocs/conceptual/operatorintrinsics.rangedouble-function-%5bfsharp%5d
     // Type: RangeDouble: float -> float -> float -> float seq
     // Usage: RangeDouble start step stop
-    | ("RangeSByte" | "RangeByte" | "RangeInt16" | "RangeUInt16" | "RangeInt32" | "RangeUInt32" | "RangeSingle" | "RangeDouble"),
+    | ("RangeSByte" | "RangeByte" | "RangeInt16" | "RangeUInt16" | "RangeInt32" | "RangeUInt32" | "RangeInt64" | "RangeUInt64" as name),
       None,
       args ->
-        Helper.LibCall(com, "range", "rangeDouble", t, args, i.SignatureArgTypes, ?loc = r)
+        Helper.LibCall(com, "range", Naming.lowerFirst name, t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
-    | "RangeInt64", None, args ->
-        Helper.LibCall(com, "range", "rangeInt64", t, args, i.SignatureArgTypes, ?loc = r)
+    | "RangeSingle", None, args ->
+        Helper.LibCall(com, "range", "rangeSingle", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
-    | "RangeUInt64", None, args ->
-        Helper.LibCall(com, "range", "rangeUInt64", t, args, i.SignatureArgTypes, ?loc = r)
+    | "RangeDouble", None, args ->
+        Helper.LibCall(com, "range", "rangeFloat", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
     | _ -> None
 
@@ -2828,7 +2836,8 @@ let dictionaries (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Exp
 
         Helper.LibCall(com, "util", "to_enumerable", t, [ valuesCall ], ?loc = r)
         |> Some
-    | ReplaceName [ "set_Item", "set"; "ContainsKey", "has"; "Clear", "clear" ] methName, Some c ->
+    | "ContainsKey", Some c -> emitExpr r t [ c; args.Head ] "$1 in $0" |> Some
+    | ReplaceName [ "set_Item", "set"; "Clear", "clear" ] methName, Some c ->
         Helper.InstanceCall(c, methName, t, args, i.SignatureArgTypes, ?loc = r) |> Some
     | _ -> None
 
@@ -3601,6 +3610,9 @@ let regex com (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Exp
     let createRegex r t args =
         Helper.LibCall(com, "reg_exp", "create", t, args, ?loc = r)
 
+    let createUnicodeRegex args =
+        Helper.LibCall(com, "reg_exp", "create_unicode", Any, args)
+
     match i.CompiledName with
     // TODO: Use RegexConst if no options have been passed?
     | ".ctor" ->
@@ -3625,8 +3637,7 @@ let regex com (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Exp
         thisArg
         |> Option.map (fun thisArg ->
             if isGroup then
-                // In JS Regex group values can be undefined, ensure they're empty strings #838
-                Operation(Logical(LogicalOr, thisArg, makeStrConst ""), Tags.empty, t, r)
+                Helper.LibCall(com, "reg_exp", "group_value", t, [ thisArg ], ?loc = r)
             else
                 propInt 0 thisArg
         )
@@ -3634,18 +3645,35 @@ let regex com (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Exp
         thisArg
         |> Option.map (fun thisArg ->
             if isGroup then
-                Helper.GlobalCall("len", t, [ thisArg ], [ t ], ?loc = r)
+                let value = Helper.LibCall(com, "reg_exp", "group_value", String, [ thisArg ])
+
+                Helper.GlobalCall("len", t, [ value ], [ t ], ?loc = r)
             else
                 let prop = propInt 0 thisArg
                 Helper.GlobalCall("len", t, [ prop ], [ t ], ?loc = r)
         )
     // Group
-    | "get_Success" -> thisArg |> Option.map (fun thisArg -> nullCheck r false thisArg)
+    | "get_Success" ->
+        thisArg
+        |> Option.map (fun thisArg ->
+            if isGroup then
+                Helper.LibCall(com, "reg_exp", "group_success", t, [ thisArg ], ?loc = r)
+            else
+                let emptyMatch = makeImportLib com Any "EMPTY_MATCH" "reg_exp"
+                emitExpr r t [ thisArg; emptyMatch ] "$0 is not $1"
+        )
+    // Match
+    | "get_Groups" ->
+        thisArg
+        |> Option.map (fun thisArg -> Helper.LibCall(com, "reg_exp", "match_groups", t, [ thisArg ], ?loc = r))
+    | "NextMatch" ->
+        thisArg
+        |> Option.map (fun thisArg -> Helper.LibCall(com, "reg_exp", "next_match_or_empty", t, [ thisArg ], ?loc = r))
     // MatchCollection & GroupCollection
     | "get_Item" when i.DeclaringEntityFullName = Types.regexGroupCollection ->
         thisArg
         |> Option.map (fun thisArg ->
-            Helper.LibCall(com, "RegExp", "get_item", t, [ thisArg; args.Head ], [ thisArg.Type ], ?loc = r)
+            Helper.LibCall(com, "reg_exp", "get_group", t, [ thisArg; args.Head ], [ thisArg.Type ], ?loc = r)
         )
     | "get_Item" -> thisArg |> Option.map (fun thisArg -> getExpr r t thisArg args.Head)
     | "get_Count" ->
@@ -3672,7 +3700,35 @@ let regex com (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Exp
             [ reg; input ] |> Some
         | _ -> None
         |> Option.map (fun args ->
-            Helper.LibCall(com, "RegExp", Naming.lowerFirst meth, t, args, i.SignatureArgTypes, ?loc = r)
+            let meth =
+                match meth with
+                | "Match" -> "match_or_empty"
+                | "Matches" -> "matches_from"
+                | meth -> Naming.lowerFirst meth
+
+            Helper.LibCall(com, "reg_exp", meth, t, args, i.SignatureArgTypes, ?loc = r)
+        )
+    | "Replace"
+    | "Split" as meth ->
+        let args =
+            match thisArg, meth, args with
+            | Some thisArg, _, args -> thisArg :: args |> Some
+            | None, "Replace", input :: pattern :: replacement :: options ->
+                [ createUnicodeRegex (pattern :: List.truncate 1 options); input; replacement ]
+                |> Some
+            | None, "Split", input :: pattern :: options ->
+                [ createUnicodeRegex (pattern :: List.truncate 1 options); input ] |> Some
+            | _ -> None
+
+        args
+        |> Option.map (fun args ->
+            let meth =
+                if meth = "Replace" then
+                    "replace_from"
+                else
+                    "split_from"
+
+            Helper.LibCall(com, "reg_exp", meth, t, args, ?loc = r)
         )
     | meth ->
         let meth = Naming.removeGetSetPrefix meth |> Naming.lowerFirst
@@ -3807,6 +3863,9 @@ let asyncs com (ctx: Context) r t (i: CallInfo) (_: Expr option) (args: Expr lis
         |> Some
     | "Start" ->
         Helper.LibCall(com, "async_", "start", t, args, i.SignatureArgTypes, ?loc = r)
+        |> Some
+    | "Parallel" ->
+        Helper.LibCall(com, "async_", "parallel_with_cancellation", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
     // Make sure cancellationToken is called as a function and not a getter
     | "get_CancellationToken" -> Helper.LibCall(com, "async_", "cancellationToken", t, [], ?loc = r) |> Some
@@ -4087,12 +4146,7 @@ let types (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr optio
                         | None -> Value(Null t, r)
                 )
             | "get_FullName" -> getTypeFullName false exprType |> returnString r
-            | "get_Namespace" ->
-                let fullname = getTypeFullName false exprType
-
-                match fullname.LastIndexOf(".", StringComparison.Ordinal) with
-                | -1 -> "" |> returnString r
-                | i -> fullname.Substring(0, i) |> returnString r
+            | "get_Namespace" -> getTypeNamespace exprType |> returnString r
             | "get_IsArray" ->
                 match exprType with
                 | Array _ -> true
@@ -4133,6 +4187,7 @@ let types (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr optio
                         DelegateType(argTypes, returnType)
                     | Tuple(_, isStruct) -> Tuple(newGen, isStruct)
                     | DeclaredType(ent, _) -> DeclaredType(ent, newGen)
+                    | AnonymousRecordType(fieldNames, _, isStruct) -> AnonymousRecordType(fieldNames, newGen, isStruct)
                     | t -> t
 
                 makeTypeInfo exprRange exprType |> Some

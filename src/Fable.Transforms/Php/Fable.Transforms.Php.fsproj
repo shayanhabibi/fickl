@@ -6,7 +6,7 @@
     <Compile Include="PhpPrinter.fs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Fable.AST/Fable.AST.fsproj" />
+    <ProjectReference Include="../../Fickl.AST/Fickl.AST.fsproj" />
     <ProjectReference Include="../Fable.Transforms.fsproj" />
   </ItemGroup>
   <ItemGroup>

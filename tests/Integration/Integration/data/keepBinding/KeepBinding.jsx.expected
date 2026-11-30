@@ -45,7 +45,7 @@ export function keptValues(x) {
 }
 
 export function notABinding(x) {
-    return ((x + 1) + 2) | 0;
+    return (((x + 1) | 0) + 2) | 0;
 }
 
 export class Failed extends FSharpException {

@@ -410,6 +410,19 @@ let tests() =
         xs |> List.minBy (fun x -> -x)
         |> equal 2
 
+    testCase "List.minBy and List.maxBy keep the first of tied elements" <| fun () ->
+        let xs = [ "a", 1; "b", 0; "c", 0; "d", 1 ]
+        xs |> List.minBy snd |> equal ("b", 0)
+        xs |> List.maxBy snd |> equal ("a", 1)
+        xs |> List.minBy (fun _ -> 0) |> equal ("a", 1)
+
+    testCase "List.minBy and List.maxBy call the projection once per element" <| fun () ->
+        let mutable calls = 0
+        let f x = calls <- calls + 1; x
+        [ 5; 3; 8; 1; 9 ] |> List.minBy f |> equal 1
+        [ 5; 3; 8; 1; 9 ] |> List.maxBy f |> equal 9
+        calls |> equal 10
+
     testCase "List.sum works" <| fun () ->
         [1; 2] |> List.sum
         |> equal 3
@@ -770,6 +783,16 @@ let tests() =
         let xs = [1.; 2.; 3.; 4.]
         List.tryLast xs |> equal (Some 4.)
         List.tryLast [] |> equal None
+
+    testCase "List.groupBy keeps each NaN key in its own group" <| fun () ->
+        List.groupBy id [ System.Double.NaN; System.Double.NaN; 1.0; 1.0 ]
+        |> List.map (fun (k, v) -> System.Double.IsNaN k, List.length v)
+        |> equal [ true, 1; true, 1; false, 2 ]
+
+    testCase "List.countBy counts each NaN key separately" <| fun () ->
+        List.countBy id [ System.Double.NaN; System.Double.NaN; 1.0; 1.0 ]
+        |> List.map (fun (k, n) -> System.Double.IsNaN k, n)
+        |> equal [ true, 1; true, 1; false, 2 ]
 
     testCase "List.countBy works" <| fun () ->
         let xs = [1; 2; 3; 4]

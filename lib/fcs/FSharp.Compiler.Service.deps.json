@@ -8,24 +8,79 @@
     ".NETCoreApp,Version=v10.0": {
       "FSharp.Compiler.Service/43.14.200": {
         "dependencies": {
-          "FSharp.Core": "11.0.200",
+          "FSharp.Core": "10.0.101",
           "FSharp.DependencyManager.Nuget": "11.0.200"
         },
         "runtime": {
           "FSharp.Compiler.Service.dll": {}
         }
       },
-      "FSharp.Core/11.0.200": {
+      "FSharp.Core/10.0.101": {
         "runtime": {
-          "FSharp.Core.dll": {
-            "assemblyVersion": "11.0.0.0",
-            "fileVersion": "11.0.0.0"
+          "lib/netstandard2.1/FSharp.Core.dll": {
+            "assemblyVersion": "10.0.0.0",
+            "fileVersion": "10.1.125.57005",
+            "localPath": "FSharp.Core.dll"
+          }
+        },
+        "resources": {
+          "lib/netstandard2.1/cs/FSharp.Core.resources.dll": {
+            "locale": "cs",
+            "localPath": "cs/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/de/FSharp.Core.resources.dll": {
+            "locale": "de",
+            "localPath": "de/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/es/FSharp.Core.resources.dll": {
+            "locale": "es",
+            "localPath": "es/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/fr/FSharp.Core.resources.dll": {
+            "locale": "fr",
+            "localPath": "fr/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/it/FSharp.Core.resources.dll": {
+            "locale": "it",
+            "localPath": "it/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/ja/FSharp.Core.resources.dll": {
+            "locale": "ja",
+            "localPath": "ja/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/ko/FSharp.Core.resources.dll": {
+            "locale": "ko",
+            "localPath": "ko/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/pl/FSharp.Core.resources.dll": {
+            "locale": "pl",
+            "localPath": "pl/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/pt-BR/FSharp.Core.resources.dll": {
+            "locale": "pt-BR",
+            "localPath": "pt-BR/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/ru/FSharp.Core.resources.dll": {
+            "locale": "ru",
+            "localPath": "ru/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/tr/FSharp.Core.resources.dll": {
+            "locale": "tr",
+            "localPath": "tr/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/zh-Hans/FSharp.Core.resources.dll": {
+            "locale": "zh-Hans",
+            "localPath": "zh-Hans/FSharp.Core.resources.dll"
+          },
+          "lib/netstandard2.1/zh-Hant/FSharp.Core.resources.dll": {
+            "locale": "zh-Hant",
+            "localPath": "zh-Hant/FSharp.Core.resources.dll"
           }
         }
       },
       "FSharp.DependencyManager.Nuget/11.0.200": {
         "dependencies": {
-          "FSharp.Core": "11.0.200"
+          "FSharp.Core": "10.0.101"
         },
         "runtime": {
           "FSharp.DependencyManager.Nuget.dll": {
@@ -42,10 +97,12 @@
       "serviceable": false,
       "sha512": ""
     },
-    "FSharp.Core/11.0.200": {
-      "type": "project",
-      "serviceable": false,
-      "sha512": ""
+    "FSharp.Core/10.0.101": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-mrS3J7cLtvXM3u3CmiaFq8oyBdlevzZY1VAAAbFk1gUDQtDEjUOybN5XpQglx5wAgJ0wLdDl6OSSfS7ZDFNcpA==",
+      "path": "fsharp.core/10.0.101",
+      "hashPath": "fsharp.core.10.0.101.nupkg.sha512"
     },
     "FSharp.DependencyManager.Nuget/11.0.200": {
       "type": "project",

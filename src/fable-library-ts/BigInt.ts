@@ -1,8 +1,9 @@
 import { FSharpRef } from "./Types.ts";
-import { type int8, type uint8, type int16, type uint16, type int32, type uint32, type float16, type float32, type float64 } from "./Int32.ts";
+import { type int8, type uint8, type int16, type uint16, type int32, type uint32, type float16, type float32, type float64, absOverflow } from "./Int32.ts";
 import Decimal, { type decimal, toBigInt as decimalToBigInt } from "./Decimal.ts";
 import { Exception, bigintHash } from "./Util.ts";
-import { ArgumentException_$ctor_Z384F8060, ArgumentNullException_$ctor_Z721C83C5, FormatException_$ctor_Z721C83C5, OverflowException_$ctor_Z721C83C5 } from "./System.ts";
+import { ArgumentException_$ctor_Z721C83C5, ArgumentNullException_$ctor_Z721C83C5, DivideByZeroException_$ctor, FormatException_$ctor_Z721C83C5, OverflowException_$ctor, OverflowException_$ctor_Z721C83C5 } from "./System.ts";
+import { NumberStyles, invalidStyleMessage, splitNumber, trimEndChars } from "./NumberStyles.ts";
 
 const isBigEndian = false;
 
@@ -22,6 +23,9 @@ const one: bigint = 1n;
 const two: bigint = 2n;
 const minusOne: bigint = -1n;
 
+// V8 caps a BigInt at 2^30 bits and 10^323228497 is the first power of ten above that
+const maxDecimalScale = 323228496;
+
 export function isBigInt(x: any): boolean {
     return typeof x === "bigint";
 }
@@ -39,6 +43,16 @@ export function compare(x: bigint, y: bigint): int32 {
 }
 
 export function abs(x: bigint): bigint { return x < zero ? -x : x; }
+export function absIntN(bits: number, x: bigint): bigint {
+    if (x >= zero) {
+        return x;
+    }
+    const r = -x;
+    if (BigInt.asIntN(bits, r) !== r) {
+        throw absOverflow();
+    }
+    return r;
+}
 export function sign(x: bigint): int32 { return x < zero ? -1 : x > zero ? 1 : 0; }
 
 export function max(x: bigint, y: bigint): bigint { return x > y ? x : y; }
@@ -185,52 +199,83 @@ export function toChar(x: bigint): string {
 
 export function toString(x: bigint): string { return x.toString(); }
 
-// The NumberStyles flags this parser honours. A string that needs any other flag (a trailing sign,
-// parentheses, a decimal point, thousands separators, an exponent or a currency symbol) is rejected.
-const AllowLeadingWhite = 0x1;
-const AllowTrailingWhite = 0x2;
-const AllowLeadingSign = 0x4;
-const AllowHexSpecifier = 0x200;
-const AllowBinarySpecifier = 0x400;
-const IntegerStyle = AllowLeadingWhite | AllowTrailingWhite | AllowLeadingSign;
-
-const whiteSpace = "[\\t-\\r ]*";
-
-function parseStyled(s: string, style: int32): bigint | undefined {
-    const radixStyle = style & (AllowHexSpecifier | AllowBinarySpecifier);
-    if (radixStyle !== 0 && (style & ~(AllowLeadingWhite | AllowTrailingWhite)) !== radixStyle) {
-        throw ArgumentException_$ctor_Z384F8060(
-            "With the AllowHexSpecifier or AllowBinarySpecifier bit set, the only other valid bits are AllowLeadingWhite and AllowTrailingWhite.", "style");
+function checkStyle(style: int32): void {
+    const message = invalidStyleMessage(style, false);
+    if (message !== undefined) {
+        throw ArgumentException_$ctor_Z721C83C5(message);
     }
-    const leading = style & AllowLeadingWhite ? whiteSpace : "";
-    const trailing = style & AllowTrailingWhite ? whiteSpace : "";
-    if (radixStyle === 0) {
-        // .NET ignores NULs after a decimal number
-        const sign = style & AllowLeadingSign ? "[+-]?" : "";
-        const m = new RegExp(`^${leading}(${sign}\\d+)${trailing}\\0*$`).exec(s);
-        return m == null ? undefined : BigInt(m[1]!);
-    }
-    // Hexadecimal and binary digits are two's complement: the first digit carries the sign
-    const isHex = radixStyle === AllowHexSpecifier;
-    const m = new RegExp(`^${leading}(${isHex ? "[0-9A-Fa-f]+" : "[01]+"})${trailing}$`).exec(s);
-    if (m == null) {
-        return undefined;
-    }
-    const digits = m[1]!;
-    return BigInt.asIntN(digits.length * (isHex ? 4 : 1), BigInt((isHex ? "0x" : "0b") + digits));
 }
 
-export function tryParse(s: string, style: int32, res: FSharpRef<bigint>): boolean {
-    const value = s == null ? undefined : parseStyled(s, style);
+function matchDigits(s: string, style: int32, digit: string): string | undefined {
+    const leadingWhite = style & NumberStyles.AllowLeadingWhite ? "[\\t-\\r ]*" : "";
+    const trailingWhite = style & NumberStyles.AllowTrailingWhite ? "[\\t-\\r ]*" : "";
+    return new RegExp(`^${leadingWhite}(${digit}+)\\0*${trailingWhite}$`).exec(s)?.[1];
+}
+
+// .NET reads hex digits as two's complement at their written width, so a leading 8-F is negative
+function parseHex(s: string, style: int32): bigint | undefined {
+    const digits = matchDigits(s, style, "[0-9a-fA-F]");
+    return digits === undefined ? undefined : BigInt.asIntN(digits.length * 4, BigInt(`0x${digits}`));
+}
+
+// .NET reads binary digits as two's complement at their written width, so a leading 1 is negative
+function parseBinary(s: string, style: int32): bigint | undefined {
+    const digits = matchDigits(s, style, "[01]");
+    return digits === undefined ? undefined : BigInt.asIntN(digits.length, BigInt(`0b${digits}`));
+}
+
+function parseDecimal(s: string, style: int32): bigint | undefined {
+    const parts = splitNumber(s, style);
+    const match = parts && /^(\d*)\.?(\d*)(?:[eE]([+-]?\d+))?$/.exec(parts.digits);
+    if (!parts || !match) {
+        return undefined;
+    }
+    const [, integral = "", fraction = "", exponent] = match;
+    const significant = trimEndChars(integral + fraction, "0");
+    if (significant === "") {
+        return zero;
+    }
+    const scale = Number(exponent ?? 0) + integral.length - significant.length;
+    if (scale < 0) {
+        return undefined;
+    }
+    if (scale > maxDecimalScale) {
+        throw OverflowException_$ctor_Z721C83C5("The value could not be parsed.");
+    }
+    let magnitude: bigint;
+    try {
+        magnitude = BigInt(significant) * 10n ** BigInt(scale);
+    } catch {
+        throw OverflowException_$ctor_Z721C83C5("The value could not be parsed.");
+    }
+    return parts.negative ? -magnitude : magnitude;
+}
+
+function parseWithStyle(s: string, style: int32): bigint | undefined {
+    if (style & NumberStyles.AllowHexSpecifier) {
+        return parseHex(s, style);
+    }
+    return style & NumberStyles.AllowBinarySpecifier ? parseBinary(s, style) : parseDecimal(s, style);
+}
+
+export function tryParse(s: string, style: int32, _provider: unknown, res: FSharpRef<bigint>): boolean {
+    checkStyle(style);
+    let value: bigint | undefined;
+    try {
+        value = s == null ? undefined : parseWithStyle(s, style);
+    } catch {
+        value = undefined;
+    }
     res.contents = value ?? zero;
     return value !== undefined;
 }
 
-export function parse(s: string, style: int32 = IntegerStyle): bigint {
+export function parse(s: string, style: int32 = NumberStyles.Integer, _provider?: unknown): bigint {
     if (s == null) {
         throw ArgumentNullException_$ctor_Z721C83C5("value");
     }
-    const value = parseStyled(s, style);
+    checkStyle(style);
+    const value = parseWithStyle(s, style);
     if (value === undefined) {
         throw FormatException_$ctor_Z721C83C5("The value could not be parsed.");
     }
@@ -239,6 +284,38 @@ export function parse(s: string, style: int32 = IntegerStyle): bigint {
 
 export function pow(x: bigint, n: int32): bigint {
     return x ** BigInt(n);
+}
+
+export function pown(x: bigint, n: int32): bigint {
+    return n < 0 ? one / x ** BigInt(-n) : x ** BigInt(n);
+}
+
+export function pownIntN(bits: number, x: bigint, n: int32, signed: boolean): bigint {
+    const mul = (a: bigint, b: bigint) => {
+        const r = a * b;
+        if ((signed ? BigInt.asIntN(bits, r) : BigInt.asUintN(bits, r)) !== r) {
+            throw OverflowException_$ctor();
+        }
+        return r;
+    };
+    let res = one;
+    let e = Math.abs(n);
+    while (e > 0) {
+        if (e % 2 === 1) {
+            res = mul(res, x);
+        }
+        e = Math.floor(e / 2);
+        if (e > 0) {
+            x = mul(x, x);
+        }
+    }
+    if (n >= 0) {
+        return res;
+    }
+    if (res === zero) {
+        throw DivideByZeroException_$ctor();
+    }
+    return one / res;
 }
 
 export function modPow(x: bigint, e: bigint, m: bigint): bigint {

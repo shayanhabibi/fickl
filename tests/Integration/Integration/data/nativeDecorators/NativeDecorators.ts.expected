@@ -3,8 +3,8 @@ import { subclassDecorator, opaqueMethodDecorator, identityDecorator, setterFact
 import type { int32 } from "./fable_modules/fable-library-ts.5.24.0/Int32.ts";
 import { class_type, type TypeInfo } from "./fable_modules/fable-library-ts.5.24.0/Reflection.ts";
 import { defaultArg, value as value_1, type Option } from "./fable_modules/fable-library-ts.5.24.0/Option.ts";
+import { defaultOf, throwOptionHasNoValue } from "./fable_modules/fable-library-ts.5.24.0/Util.ts";
 import { sum } from "./fable_modules/fable-library-ts.5.24.0/Array.ts";
-import { defaultOf } from "./fable_modules/fable-library-ts.5.24.0/Util.ts";
 
 export const $ficklSymbol$393ec1a9: unique symbol = Symbol.for('fickl.hidden.method');
 
@@ -192,10 +192,11 @@ export function overrideRead(): [string, string] {
 }
 
 export function optionalRead(): [boolean, string] {
+    let opt: Option<string> = undefined as any;
     const value: Optional$1<string> = Optional$1_$ctor<string>();
     const wasNone: boolean = ((nativeReceiver: any) => ((nativeReceiver == null ? (() => { throw new TypeError('Cannot access native member on null'); })() : (Reflect.get(Optional$1.prototype, "Value", nativeReceiver)))))(value) == null;
     ((nativeReceiver_1: any) => ((nativeTarget: any, nativeKey: any) => ((nativeValue: any) => ((nativeReceiver_1 == null ? (() => { throw new TypeError('Cannot assign native member on null'); })() : Reflect.set(nativeTarget, nativeKey, nativeValue, nativeReceiver_1) ? void 0 : (() => { throw new TypeError('Cannot assign native member'); })()))))(Optional$1.prototype, "Value"))(value)("optional");
-    return [wasNone, value_1(((nativeReceiver_2: any) => ((nativeReceiver_2 == null ? (() => { throw new TypeError('Cannot access native member on null'); })() : (Reflect.get(Optional$1.prototype, "Value", nativeReceiver_2)))))(value))] as [boolean, string];
+    return [wasNone, (opt = ((nativeReceiver_2: any) => ((nativeReceiver_2 == null ? (() => { throw new TypeError('Cannot access native member on null'); })() : (Reflect.get(Optional$1.prototype, "Value", nativeReceiver_2)))))(value), (opt == null) ? throwOptionHasNoValue() : ((typeof opt === "string") ? opt : value_1(opt)))] as [boolean, string];
 }
 
 @(subclassDecorator)

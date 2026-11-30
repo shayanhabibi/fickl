@@ -145,8 +145,19 @@ function recordToJSON<T>(self: T) {
   return o;
 }
 
+const recordsBeingFormatted = new Set<any>();
+
+// FSharp.Core prints "..." for a value that is already being formatted
 function recordToString<T>(self: T) {
-  return "{ " + recordFields(self).map(([name, key]) => name + " = " + toStringQuoted((self as any)[key])).join("\n  ") + " }";
+  if (recordsBeingFormatted.has(self)) {
+    return "...";
+  }
+  recordsBeingFormatted.add(self);
+  try {
+    return "{ " + recordFields(self).map(([name, key]) => name + " = " + toStringQuoted((self as any)[key])).join("\n  ") + " }";
+  } finally {
+    recordsBeingFormatted.delete(self);
+  }
 }
 
 function recordGetHashCode<T>(self: T) {

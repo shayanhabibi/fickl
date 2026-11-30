@@ -2253,6 +2253,12 @@ module Util =
                 ],
                 None
 
+        | Fable.ForLoop(var, start, limit, body, isUp, range) when
+            not (isStableForLoopLimit limit || isReReadForLoopLimit com isUp limit)
+            ->
+            makeForLoopWithBoundLimit (getUniqueNameInDeclarationScope ctx) range isUp var start limit body
+            |> transform com ctx returnStrategy
+
         | Fable.ForLoop(var, start, limit, body, isUp, _range) ->
             let statements, startAndLimit =
                 combineStatementsAndExprs
@@ -2551,6 +2557,7 @@ module Util =
 
             libCall com ctx (numType Int32) "Util" "compareNullable" [ left; right; fn ]
         | Boolean -> libCall com ctx (numType Int32) "Util" "compareBool" [ left; right ]
+        | Double -> libCall com ctx (numType Int32) "Util" "compareDouble" [ left; right ]
         | Dynamic
         | Generic _ -> libCall com ctx (numType Int32) "Util" "compareDynamic" [ left; right ]
         | _ -> Expression.invocationExpression (left, "compareTo", [ right ], Integer)

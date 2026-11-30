@@ -6,7 +6,7 @@ import { class_type, array_type, float64_type, type TypeInfo } from "./fable_mod
 import { getCharAtIndex } from "./fable_modules/fable-library-ts.5.27.0/String.ts";
 
 export function Marked_read(a: MutableArray<float64>, i: int32): float64 {
-    return (a[i + 1])!;
+    return (a[(i + 1) | 0])!;
 }
 
 export function Marked_readLocal(a: MutableArray<float64>, i: int32): float64 {
@@ -14,7 +14,7 @@ export function Marked_readLocal(a: MutableArray<float64>, i: int32): float64 {
 }
 
 export function Marked_write(a: MutableArray<float64>, i: int32, v: float64): void {
-    a[i + 1] = v;
+    a[(i + 1) | 0] = v;
 }
 
 export function Marked_writeLocal(a: MutableArray<float64>, i: int32, v: float64): void {
@@ -22,47 +22,47 @@ export function Marked_writeLocal(a: MutableArray<float64>, i: int32, v: float64
 }
 
 export function Marked_getSet(a: MutableArray<int32>, i: int32): void {
-    a[i * 2] = ((a[i])!);
+    a[Math.imul(i, 2)] = ((a[i])!);
 }
 
 export function Marked_item(a: MutableArray<int32>, i: int32): int32 {
-    return ((a[i - 1])!) | 0;
+    return ((a[(i - 1) | 0])!) | 0;
 }
 
 export function Marked_grid(g: MutableArray<float64[]>, i: int32, j: int32): void {
-    ((g[i])!)[j + 1] = ((((g[i])!)[j])!);
+    ((g[i])!)[(j + 1) | 0] = ((((g[i])!)[j])!);
 }
 
 export function Marked_resize(r: int32[], i: int32): void {
-    r[i + 1] = ((r[i])!);
+    r[(i + 1) | 0] = ((r[i])!);
 }
 
 export function Marked_stringRead(s: string, i: int32): string {
-    return (s[i + 1])!;
+    return (s[(i + 1) | 0])!;
 }
 
 export function Marked_stringChars(s: string, i: int32): string {
-    return (s[i + 1])!;
+    return (s[(i + 1) | 0])!;
 }
 
 export function Marked_iList(xs: MutableArray<float64>, i: int32): void {
-    xs[i + 1] = ((xs[i])!);
+    xs[(i + 1) | 0] = ((xs[i])!);
 }
 
 export function Marked_lambda(a: MutableArray<float64>): MutableArray<float64> {
-    return initialize<float64>(3, (i: int32): float64 => ((a[i + 1])!), Float64Array);
+    return initialize<float64>(3, (i: int32): float64 => ((a[(i + 1) | 0])!), Float64Array);
 }
 
 export function Marked_comparer(a: MutableArray<int32>): IComparer<int32> {
     return {
         Compare(x: int32, y: int32): int32 {
-            return (((a[x + 1])!) - ((a[y + 1])!)) | 0;
+            return (((a[(x + 1) | 0])!) - ((a[(y + 1) | 0])!)) | 0;
         },
     };
 }
 
 export function Marked_checkedAgain(a: MutableArray<float64>, i: int32): float64 {
-    return item<float64>(i + 1, a);
+    return item<float64>((i + 1) | 0, a);
 }
 
 export class Marked_Solver {
@@ -81,22 +81,22 @@ export function Marked_Solver_$ctor_52AF8430(data: MutableArray<float64>): Marke
 }
 
 export function Marked_Solver__At_Z524259A4(_: Marked_Solver, i: int32): float64 {
-    return (_.data[i + 1])!;
+    return (_.data[(i + 1) | 0])!;
 }
 
 export function Plain_read(a: MutableArray<float64>, i: int32): float64 {
-    return item<float64>(i + 1, a);
+    return item<float64>((i + 1) | 0, a);
 }
 
 export function Plain_stringRead(s: string, i: int32): string {
-    return getCharAtIndex(s, i + 1);
+    return getCharAtIndex(s, (i + 1) | 0);
 }
 
 export function Plain_iList(xs: MutableArray<float64>, i: int32): void {
-    setItem(xs, i + 1, xs[i] ?? item(i, xs));
+    setItem(xs, (i + 1) | 0, xs[i] ?? item(i, xs));
 }
 
 export function Plain_callsMarkedInline(a: MutableArray<float64>, i: int32): float64 {
-    return (a[i + 1])!;
+    return (a[(i + 1) | 0])!;
 }
 

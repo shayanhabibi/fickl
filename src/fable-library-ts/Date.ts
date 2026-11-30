@@ -406,7 +406,7 @@ function dateToISOStringWithOffset(dateWithOffset: Date, offset: number) {
 function dateToStringWithOffset(date: IDateTimeOffset, format?: string) {
   const d = DateTime(date.getTime() + (date.offset ?? 0), DateTimeKind.Utc);
   if (typeof format !== "string") {
-    return d.toISOString().replace(/\.\d+/, "").replace(/[A-Z]|\.\d+/g, " ") + dateOffsetToString((date.offset ?? 0));
+    return dateToString_d(d) + " " + dateToString_T(d) + " " + dateOffsetToString((date.offset ?? 0));
   } else if (format.length === 1) {
     switch (format) {
       case "D": return dateToString_D(d);
@@ -450,7 +450,7 @@ function dateToString_D(date: IDateTime) {
 function dateToString_d(date: IDateTime) {
   return padWithZeros(month(date), 2)
     + "/" + padWithZeros(day(date), 2)
-    + "/" + year(date);
+    + "/" + padWithZeros(year(date), 4);
 }
 
 function dateToString_T(date: IDateTime) {
@@ -748,6 +748,16 @@ export function create(
     throw new Exception("The parameters describe an unrepresentable Date.");
   }
   return DateTime(dateValue, kind);
+}
+
+export function createWithMicroseconds(
+  year: number, month: number, day: number,
+  h: number, m: number, s: number,
+  ms: number, us: number, kind?: DateTimeKind) {
+  if (us < 0 || us > 999) {
+    throw new Exception("Valid values are between 0 and 999, inclusive. (Parameter 'microsecond')");
+  }
+  return create(year, month, day, h, m, s, ms, kind);
 }
 
 export function now() {

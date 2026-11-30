@@ -3,12 +3,12 @@ import { map } from "./fable_modules/fable-library-js.5.27.0/List.js";
 import { jsSpread } from "./fable_modules/fable-library-js.5.27.0/Util.js";
 
 export function resize(options) {
-    return ({ ...options, size: (options.size + 1) });
+    return ({ ...options, size: ((options.size + 1) | 0) });
 }
 
 export function update(make) {
     return ({ ...make(), name: "updated", ["data-id"]: "id", onChange: ((previous, next) => {
-        previous + next;
+        (previous + next) | 0;
     }), limit: undefined });
 }
 
@@ -19,7 +19,7 @@ export function resizeAll(all) {
 export function conditional(options, grow) {
     return jsSpread(options, (o) => {
         if (grow) {
-            o.size = ((options.size * 2) | 0);
+            o.size = Math.imul(options.size, 2);
         }
     });
 }

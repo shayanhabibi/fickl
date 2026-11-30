@@ -26,14 +26,35 @@ let append (array1: 'T[]) (array2: 'T[]) ([<OptionalArgument; Inject>] cons: Con
     let newArray = allocateArrayFromCons cons (len1 + len2)
 
     for i = 0 to len1 - 1 do
-        newArray.[i] <- array1.[i]
+        arraySetItemImpl newArray i array1.[i]
 
     for i = 0 to len2 - 1 do
-        newArray.[i + len1] <- array2.[i]
+        arraySetItemImpl newArray (i + len1) array2.[i]
 
     newArray
 
-let filter (predicate: 'T -> bool) (array: 'T[]) = filterImpl predicate array
+let private filterTypedArray (predicate: 'T -> bool) (array: 'T[]) : 'T[] =
+    let matches = ResizeArray<'T>()
+
+    for i = 0 to array.Length - 1 do
+        let x = arrayAccessImpl i array
+
+        if predicate x then
+            pushImpl matches x |> ignore
+
+    let matches = asArray matches
+    let res = allocateArrayFrom array matches.Length
+
+    for i = 0 to matches.Length - 1 do
+        arraySetItemImpl res i (arrayAccessImpl i matches)
+
+    res
+
+let filter (predicate: 'T -> bool) (array: 'T[]) =
+    if isTypedArrayImpl array then
+        filterTypedArray predicate array
+    else
+        filterImpl predicate array
 
 // intentionally returns target instead of unit
 let fill (target: 'T[]) (targetIndex: int) (count: int) (value: 'T) : 'T[] =
@@ -78,7 +99,7 @@ let mapIndexed (f: int -> 'T -> 'U) (source: 'T[]) ([<OptionalArgument; Inject>]
     let target = allocateArrayFromCons cons len
 
     for i = 0 to (len - 1) do
-        target.[i] <- f i source.[i]
+        arraySetItemImpl target i (f i source.[i])
 
     target
 
@@ -87,7 +108,7 @@ let map (f: 'T -> 'U) (source: 'T[]) ([<OptionalArgument; Inject>] cons: Cons<'U
     let target = allocateArrayFromCons cons len
 
     for i = 0 to (len - 1) do
-        target.[i] <- f source.[i]
+        arraySetItemImpl target i (f source.[i])
 
     target
 
@@ -104,7 +125,7 @@ let mapIndexed2
     let result = allocateArrayFromCons cons source1.Length
 
     for i = 0 to source1.Length - 1 do
-        result.[i] <- f i source1.[i] source2.[i]
+        arraySetItemImpl result i (f i source1.[i] source2.[i])
 
     result
 
@@ -115,7 +136,7 @@ let map2 (f: 'T1 -> 'T2 -> 'U) (source1: 'T1[]) (source2: 'T2[]) ([<OptionalArgu
     let result = allocateArrayFromCons cons source1.Length
 
     for i = 0 to source1.Length - 1 do
-        result.[i] <- f source1.[i] source2.[i]
+        arraySetItemImpl result i (f source1.[i] source2.[i])
 
     result
 
@@ -133,7 +154,7 @@ let mapIndexed3
     let result = allocateArrayFromCons cons source1.Length
 
     for i = 0 to source1.Length - 1 do
-        result.[i] <- f i source1.[i] source2.[i] source3.[i]
+        arraySetItemImpl result i (f i source1.[i] source2.[i] source3.[i])
 
     result
 
@@ -151,7 +172,7 @@ let map3
     let result = allocateArrayFromCons cons source1.Length
 
     for i = 0 to source1.Length - 1 do
-        result.[i] <- f source1.[i] source2.[i] source3.[i]
+        arraySetItemImpl result i (f source1.[i] source2.[i] source3.[i])
 
     result
 
@@ -169,7 +190,7 @@ let mapFold<'T, 'State, 'Result>
 
         for i = 0 to array.Length - 1 do
             let h, s = mapping acc array.[i]
-            res.[i] <- h
+            arraySetItemImpl res i h
             acc <- s
 
         res, acc
@@ -188,7 +209,7 @@ let mapFoldBack<'T, 'State, 'Result>
 
         for i = array.Length - 1 downto 0 do
             let h, s = mapping array.[i] acc
-            res.[i] <- h
+            arraySetItemImpl res i h
             acc <- s
 
         res, acc
@@ -198,7 +219,7 @@ let indexed (source: 'T[]) =
     let target = allocateArray len
 
     for i = 0 to (len - 1) do
-        target.[i] <- i, source.[i]
+        arraySetItemImpl target i (i, source.[i])
 
     target
 
@@ -227,7 +248,7 @@ let concat (arrays: 'T[] seq) ([<OptionalArgument; Inject>] cons: Cons<'T>) : 'T
 
         for arr in arrays do
             for j = 0 to (arr.Length - 1) do
-                result.[totalIdx] <- arr.[j]
+                arraySetItemImpl result totalIdx arr.[j]
                 totalIdx <- totalIdx + 1
 
         result
@@ -237,7 +258,7 @@ let collect (mapping: 'T -> 'U[]) (array: 'T[]) ([<OptionalArgument; Inject>] co
     concat mapped cons
 // collectImpl mapping array // flatMap not widely available yet
 
-let where predicate (array: _[]) = filterImpl predicate array
+let where predicate (array: _[]) = filter predicate array
 
 let indexOf<'T>
     (array: 'T[])
@@ -312,7 +333,7 @@ let empty cons = allocateArrayFromCons cons 0
 
 let singleton value ([<OptionalArgument; Inject>] cons: Cons<'T>) =
     let ar = allocateArrayFromCons cons 1
-    ar.[0] <- value
+    arraySetItemImpl ar 0 value
     ar
 
 let initialize count initializer ([<OptionalArgument; Inject>] cons: Cons<'T>) =
@@ -322,7 +343,7 @@ let initialize count initializer ([<OptionalArgument; Inject>] cons: Cons<'T>) =
     let result = allocateArrayFromCons cons count
 
     for i = 0 to count - 1 do
-        result.[i] <- initializer i
+        arraySetItemImpl result i (initializer i)
 
     result
 
@@ -334,7 +355,7 @@ let pairwise (array: 'T[]) =
         let result = allocateArray count
 
         for i = 0 to count - 1 do
-            result.[i] <- array.[i], array.[i + 1]
+            arraySetItemImpl result i (array.[i], array.[i + 1])
 
         result
 
@@ -346,7 +367,7 @@ let replicate count initial ([<OptionalArgument; Inject>] cons: Cons<'T>) =
     let result: 'T array = allocateArrayFromCons cons count
 
     for i = 0 to result.Length - 1 do
-        result.[i] <- initial
+        arraySetItemImpl result i initial
 
     result
 
@@ -411,19 +432,19 @@ let reverse (array: 'T[]) =
 
 let scan<'T, 'State> folder (state: 'State) (array: 'T[]) ([<OptionalArgument; Inject>] cons: Cons<'State>) =
     let res = allocateArrayFromCons cons (array.Length + 1)
-    res.[0] <- state
+    arraySetItemImpl res 0 state
 
     for i = 0 to array.Length - 1 do
-        res.[i + 1] <- folder res.[i] array.[i]
+        arraySetItemImpl res (i + 1) (folder res.[i] array.[i])
 
     res
 
 let scanBack<'T, 'State> folder (array: 'T[]) (state: 'State) ([<OptionalArgument; Inject>] cons: Cons<'State>) =
     let res = allocateArrayFromCons cons (array.Length + 1)
-    res.[array.Length] <- state
+    arraySetItemImpl res array.Length state
 
     for i = array.Length - 1 downto 0 do
-        res.[i] <- folder array.[i] res.[i + 1]
+        arraySetItemImpl res i (folder array.[i] res.[i + 1])
 
     res
 
@@ -527,30 +548,51 @@ let partition (f: 'T -> bool) (source: 'T[]) ([<OptionalArgument; Inject>] cons:
 
     for i = 0 to len - 1 do
         if f source.[i] then
-            res1.[iTrue] <- source.[i]
+            arraySetItemImpl res1 iTrue source.[i]
             iTrue <- iTrue + 1
         else
-            res2.[iFalse] <- source.[i]
+            arraySetItemImpl res2 iFalse source.[i]
             iFalse <- iFalse + 1
 
     res1 |> truncate iTrue, res2 |> truncate iFalse
 
+let private findIndexOrNegative (predicate: 'T -> bool) (array: 'T[]) : int =
+    if isTypedArrayImpl array then
+        let mutable index = -1
+        let mutable i = 0
+
+        while index < 0 && i < array.Length do
+            if predicate array.[i] then
+                index <- i
+
+            i <- i + 1
+
+        index
+    else
+        findIndexImpl predicate array
+
+let tryFind (predicate: 'T -> bool) (array: 'T[]) : 'T option =
+    if isTypedArrayImpl array then
+        match findIndexOrNegative predicate array with
+        | index when index > -1 -> typedArrayAccessAsOptionImpl index array
+        | _ -> None
+    else
+        findImpl predicate array
+
 let find (predicate: 'T -> bool) (array: 'T[]) : 'T =
-    match findImpl predicate array with
+    match tryFind predicate array with
     | Some res -> res
     | None -> indexNotFound ()
 
-let tryFind (predicate: 'T -> bool) (array: 'T[]) : 'T option = findImpl predicate array
-
 let findIndex (predicate: 'T -> bool) (array: 'T[]) : int =
-    match findIndexImpl predicate array with
+    match findIndexOrNegative predicate array with
     | index when index > -1 -> index
     | _ ->
         indexNotFound ()
         -1
 
 let tryFindIndex (predicate: 'T -> bool) (array: 'T[]) : int option =
-    match findIndexImpl predicate array with
+    match findIndexOrNegative predicate array with
     | index when index > -1 -> Some index
     | _ -> None
 
@@ -645,22 +687,26 @@ let choose (chooser: 'T -> 'U option) (array: 'T[]) ([<OptionalArgument; Inject>
     | _ -> map id (res |> asArray) cons
 
 let foldIndexed<'T, 'State> folder (state: 'State) (array: 'T[]) =
-    // if isTypedArrayImpl array then
-    //     let mutable acc = state
-    //     for i = 0 to array.Length - 1 do
-    //         acc <- folder i acc array.[i]
-    //     acc
-    // else
-    foldIndexedImpl (fun acc x i -> folder i acc x) state array
+    if isTypedArrayImpl array then
+        let mutable acc = state
+
+        for i = 0 to array.Length - 1 do
+            acc <- folder i acc (arrayAccessImpl i array)
+
+        acc
+    else
+        foldIndexedImpl (fun acc x i -> folder i acc x) state array
 
 let fold<'T, 'State> folder (state: 'State) (array: 'T[]) =
-    // if isTypedArrayImpl array then
-    //     let mutable acc = state
-    //     for i = 0 to array.Length - 1 do
-    //         acc <- folder acc array.[i]
-    //     acc
-    // else
-    foldImpl folder state array
+    if isTypedArrayImpl array then
+        let mutable acc = state
+
+        for i = 0 to array.Length - 1 do
+            acc <- folder acc (arrayAccessImpl i array)
+
+        acc
+    else
+        foldImpl folder state array
 
 let iterate action (array: 'T[]) =
     for i = 0 to array.Length - 1 do
@@ -687,15 +733,17 @@ let iterateIndexed2 action (array1: 'T1[]) (array2: 'T2[]) =
 let isEmpty (array: 'T[]) = array.Length = 0
 
 let forAll predicate (array: 'T[]) =
-    // if isTypedArrayImpl array then
-    //     let mutable i = 0
-    //     let mutable result = true
-    //     while i < array.Length && result do
-    //         result <- predicate array.[i]
-    //         i <- i + 1
-    //     result
-    // else
-    forAllImpl predicate array
+    if isTypedArrayImpl array then
+        let mutable i = 0
+        let mutable result = true
+
+        while result && i < array.Length do
+            result <- predicate array.[i]
+            i <- i + 1
+
+        result
+    else
+        forAllImpl predicate array
 
 let permute f (array: 'T[]) =
     let size = array.Length
@@ -710,8 +758,8 @@ let permute f (array: 'T[]) =
             if j < 0 || j >= size then
                 invalidArg "indexMap" "The function did not compute a permutation."
 
-            res.[j] <- x
-            checkFlags.[j] <- 1
+            arraySetItemImpl res j x
+            arraySetItemImpl checkFlags j 1
         )
         array
 
@@ -813,6 +861,26 @@ let sortByDescending (projection: 'a -> 'b) (xs: 'a[]) ([<Inject>] comparer: ICo
 
 let sortWith (comparer: 'T -> 'T -> int) (xs: 'T[]) : 'T[] = sortInPlaceWith comparer (copyImpl xs)
 
+// `comparer` must be the default comparer of an integer type, a typed array then sorts the same way without it
+let sortIntegersInPlace (xs: 'T[]) (comparer: IComparer<'T>) : unit =
+    if isTypedArrayImpl xs then
+        sortInPlaceNumericImpl xs
+    else
+        sortInPlace xs comparer
+
+let sortIntegers (xs: 'T[]) (comparer: IComparer<'T>) : 'T[] =
+    let res = copyImpl xs
+    sortIntegersInPlace res comparer
+    res
+
+let sortIntegersDescending (xs: 'T[]) (comparer: IComparer<'T>) : 'T[] =
+    if isTypedArrayImpl xs then
+        let res = copyImpl xs
+        sortInPlaceNumericImpl res
+        reverseImpl res
+    else
+        sortDescending xs comparer
+
 let allPairs (xs: 'T1[]) (ys: 'T2[]) : ('T1 * 'T2)[] =
     let len1 = xs.Length
     let len2 = ys.Length
@@ -820,7 +888,7 @@ let allPairs (xs: 'T1[]) (ys: 'T2[]) : ('T1 * 'T2)[] =
 
     for i = 0 to xs.Length - 1 do
         for j = 0 to ys.Length - 1 do
-            res.[i * len2 + j] <- (xs.[i], ys.[j])
+            arraySetItemImpl res (i * len2 + j) (xs.[i], ys.[j])
 
     res
 
@@ -845,8 +913,8 @@ let unzip (array: _[]) =
 
     iterateIndexed
         (fun i (item1, item2) ->
-            res1.[i] <- item1
-            res2.[i] <- item2
+            arraySetItemImpl res1 i item1
+            arraySetItemImpl res2 i item2
         )
         array
 
@@ -860,9 +928,9 @@ let unzip3 (array: _[]) =
 
     iterateIndexed
         (fun i (item1, item2, item3) ->
-            res1.[i] <- item1
-            res2.[i] <- item2
-            res3.[i] <- item3
+            arraySetItemImpl res1 i item1
+            arraySetItemImpl res2 i item2
+            arraySetItemImpl res3 i item3
         )
         array
 
@@ -876,7 +944,7 @@ let zip (array1: 'T[]) (array2: 'U[]) =
     let result = allocateArray array1.Length
 
     for i = 0 to array1.Length - 1 do
-        result.[i] <- array1.[i], array2.[i]
+        arraySetItemImpl result i (array1.[i], array2.[i])
 
     result
 
@@ -888,7 +956,7 @@ let zip3 (array1: 'T[]) (array2: 'U[]) (array3: 'V[]) =
     let result = allocateArray array1.Length
 
     for i = 0 to array1.Length - 1 do
-        result.[i] <- array1.[i], array2.[i], array3.[i]
+        arraySetItemImpl result i (array1.[i], array2.[i], array3.[i])
 
     result
 
@@ -1060,20 +1128,26 @@ let tryItem (index: int) (array: 'T[]) : 'T option =
         Some(arrayAccessImpl index array)
 
 let foldBackIndexed<'T, 'State> folder (array: 'T[]) (state: 'State) =
-    // if isTypedArrayImpl array then
-    //     let mutable acc = state
-    //     let size = array.Length
-    //     for i = 1 to size do
-    //         acc <- folder (i-1) array.[size - i] acc
-    //     acc
-    // else
-    foldBackIndexedImpl (fun acc x i -> folder i x acc) state array
+    if isTypedArrayImpl array then
+        let mutable acc = state
+
+        for i = array.Length - 1 downto 0 do
+            acc <- folder i (arrayAccessImpl i array) acc
+
+        acc
+    else
+        foldBackIndexedImpl (fun acc x i -> folder i x acc) state array
 
 let foldBack<'T, 'State> folder (array: 'T[]) (state: 'State) =
-    // if isTypedArrayImpl array then
-    //     foldBackIndexed (fun _ x acc -> folder x acc) array state
-    // else
-    foldBackImpl (fun acc x -> folder x acc) state array
+    if isTypedArrayImpl array then
+        let mutable acc = state
+
+        for i = array.Length - 1 downto 0 do
+            acc <- folder (arrayAccessImpl i array) acc
+
+        acc
+    else
+        foldBackImpl (fun acc x -> folder x acc) state array
 
 let foldIndexed2 folder state (array1: _[]) (array2: _[]) =
     let mutable acc = state
@@ -1108,10 +1182,16 @@ let foldBack2<'T1, 'T2, 'State> f (array1: 'T1[]) (array2: 'T2[]) (state: 'State
 let reduce reduction (array: 'T[]) =
     if array.Length = 0 then
         invalidArg "array" LanguagePrimitives.ErrorStrings.InputArrayEmptyString
-    // if isTypedArrayImpl array then
-    //     foldIndexed (fun i acc x -> if i = 0 then x else reduction acc x) Unchecked.defaultof<_> array
-    // else
-    reduceImpl reduction array
+
+    if isTypedArrayImpl array then
+        let mutable acc = arrayAccessImpl 0 array
+
+        for i = 1 to array.Length - 1 do
+            acc <- reduction acc (arrayAccessImpl i array)
+
+        acc
+    else
+        reduceImpl reduction array
 
 let reduceBack reduction (array: 'T[]) =
     if array.Length = 0 then
@@ -1119,7 +1199,7 @@ let reduceBack reduction (array: 'T[]) =
     // if isTypedArrayImpl array then
     //     foldBackIndexed (fun i x acc -> if i = 0 then x else reduction acc x) array Unchecked.defaultof<_>
     // else
-    reduceBackImpl reduction array
+    reduceBackImpl (fun acc x -> reduction x acc) array
 
 let forAll2 predicate array1 array2 =
     fold2 (fun acc x y -> acc && predicate x y) true array1 array2
@@ -1130,7 +1210,15 @@ let rec existsOffset predicate (array: 'T[]) index =
     else
         predicate array.[index] || existsOffset predicate array (index + 1)
 
-let exists predicate array = existsOffset predicate array 0
+let exists predicate (array: 'T[]) =
+    let mutable i = 0
+    let mutable result = false
+
+    while not result && i < array.Length do
+        result <- predicate array.[i]
+        i <- i + 1
+
+    result
 
 let rec existsOffset2 predicate (array1: _[]) (array2: _[]) index =
     if index = array1.Length then
@@ -1162,14 +1250,21 @@ let sumBy (projection: 'T -> 'T2) (array: 'T[]) ([<Inject>] adder: IGenericAdder
     acc
 
 let maxBy (projection: 'a -> 'b) (xs: 'a[]) ([<Inject>] comparer: IComparer<'b>) : 'a =
-    reduce
-        (fun x y ->
-            if comparer.Compare(projection y, projection x) > 0 then
-                y
-            else
-                x
-        )
-        xs
+    if xs.Length = 0 then
+        invalidArg "array" LanguagePrimitives.ErrorStrings.InputArrayEmptyString
+
+    let mutable acc = xs.[0]
+    let mutable accv = projection acc
+
+    for i = 1 to xs.Length - 1 do
+        let x = xs.[i]
+        let v = projection x
+
+        if comparer.Compare(v, accv) > 0 then
+            acc <- x
+            accv <- v
+
+    acc
 
 let max (xs: 'a[]) ([<Inject>] comparer: IComparer<'a>) : 'a =
     reduce
@@ -1182,22 +1277,29 @@ let max (xs: 'a[]) ([<Inject>] comparer: IComparer<'a>) : 'a =
         xs
 
 let minBy (projection: 'a -> 'b) (xs: 'a[]) ([<Inject>] comparer: IComparer<'b>) : 'a =
-    reduce
-        (fun x y ->
-            if comparer.Compare(projection y, projection x) > 0 then
-                x
-            else
-                y
-        )
-        xs
+    if xs.Length = 0 then
+        invalidArg "array" LanguagePrimitives.ErrorStrings.InputArrayEmptyString
+
+    let mutable acc = xs.[0]
+    let mutable accv = projection acc
+
+    for i = 1 to xs.Length - 1 do
+        let x = xs.[i]
+        let v = projection x
+
+        if comparer.Compare(v, accv) < 0 then
+            acc <- x
+            accv <- v
+
+    acc
 
 let min (xs: 'a[]) ([<Inject>] comparer: IComparer<'a>) : 'a =
     reduce
         (fun x y ->
-            if comparer.Compare(y, x) > 0 then
-                x
-            else
+            if comparer.Compare(y, x) < 0 then
                 y
+            else
+                x
         )
         xs
 
@@ -1233,7 +1335,7 @@ let windowed (windowSize: int) (source: 'T[]) : 'T[][] =
         FSharp.Core.Operators.max 0 (source.Length - windowSize + 1) |> allocateArray
 
     for i = windowSize to source.Length do
-        res.[i - windowSize] <- source.[i - windowSize .. i - 1]
+        arraySetItemImpl res (i - windowSize) (source.[i - windowSize .. i - 1])
 
     res
 
@@ -1283,7 +1385,7 @@ let transpose (arrays: 'T[] seq) ([<OptionalArgument; Inject>] cons: Cons<'T>) :
         let result: 'T[][] = allocateArray lenInner
 
         for i in 0 .. lenInner - 1 do
-            result.[i] <- allocateArrayFromCons cons len
+            arraySetItemImpl result i (allocateArrayFromCons cons len)
 
             for j in 0 .. len - 1 do
                 result.[i].[j] <- arrays.[j].[i]
@@ -1299,12 +1401,12 @@ let insertAt (index: int) (y: 'T) (xs: 'T[]) ([<OptionalArgument; Inject>] cons:
     let target = allocateArrayFromCons cons (len + 1)
 
     for i = 0 to (index - 1) do
-        target.[i] <- xs.[i]
+        arraySetItemImpl target i xs.[i]
 
-    target.[index] <- y
+    arraySetItemImpl target index y
 
     for i = index to (len - 1) do
-        target.[i + 1] <- xs.[i]
+        arraySetItemImpl target (i + 1) xs.[i]
 
     target
 
@@ -1319,13 +1421,13 @@ let insertManyAt (index: int) (ys: seq<'T>) (xs: 'T[]) ([<OptionalArgument; Inje
     let target = allocateArrayFromCons cons (len + len2)
 
     for i = 0 to (index - 1) do
-        target.[i] <- xs.[i]
+        arraySetItemImpl target i xs.[i]
 
     for i = 0 to (len2 - 1) do
-        target.[index + i] <- ys.[i]
+        arraySetItemImpl target (index + i) ys.[i]
 
     for i = index to (len - 1) do
-        target.[i + len2] <- xs.[i]
+        arraySetItemImpl target (i + len2) xs.[i]
 
     target
 
@@ -1499,11 +1601,13 @@ let updateAt (index: int) (y: 'T) (xs: 'T[]) ([<OptionalArgument; Inject>] cons:
     let target = allocateArrayFromCons cons len
 
     for i = 0 to (len - 1) do
-        target.[i] <-
-            if i = index then
-                y
-            else
-                xs.[i]
+        arraySetItemImpl
+            target
+            i
+            (if i = index then
+                 y
+             else
+                 xs.[i])
 
     target
 

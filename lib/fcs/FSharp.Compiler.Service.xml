@@ -15187,16 +15187,6 @@
  (Originally from Interactive\FSIstrings.txt:44)
 </summary>
 </member>
-<member name="P:UtilsStrings.SR.SwallowResourceText(System.Boolean)">
-<summary>
- If set to true, then all error messages will just return the filled &apos;holes&apos; delimited by &apos;,,,&apos;s - this is for language-neutral testing (e.g. localization-invariant baselines).
-</summary>
-</member>
-<member name="P:UtilsStrings.SR.SwallowResourceText">
-<summary>
- If set to true, then all error messages will just return the filled &apos;holes&apos; delimited by &apos;,,,&apos;s - this is for language-neutral testing (e.g. localization-invariant baselines).
-</summary>
-</member>
 <member name="M:UtilsStrings.SR.fSharpBannerVersion(System.String,System.String)">
 <summary>
  %s for F# %s
@@ -17045,6 +17035,11 @@
  it constructs and invokes closures representing intermediate stages of the sequenced computation on the heap, rather than consuming space on the (more constrained) stack.
 </summary>
 </member>
+<member name="M:FSharp.Compiler.Cancellable.UsingToken(System.Threading.CancellationToken)">
+<summary>
+ Makes ct the token CheckAndThrow checks until the result is disposed
+</summary>
+</member>
 <member name="P:FSharp.Compiler.Tainted`1.TypeProviderDesignation">
 <summary>
  Test to report for the name of the type provider that produced the value
@@ -18823,6 +18818,11 @@
 <member name="P:FSharp.Compiler.Text.RangeModule.posOrder">
 <summary>
  Ordering on positions
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Text.LineDirectives.ofFile(System.Int32)">
+<summary>
+ The line directive data the latest add gave the source file of fileIndex; empty if none did.
 </summary>
 </member>
 <member name="M:FSharp.Compiler.Text.LineDirectives.add(System.Int32,Microsoft.FSharp.Collections.FSharpList{System.Tuple{System.Int32,System.Tuple{System.Int32,System.Int32}}})">
@@ -23318,6 +23318,16 @@
  The parent type. For an extension member this is the type being extended
 </summary>
 </member>
+<member name="M:FSharp.Compiler.TypedTree.ValMemberInfo.SetIsImplemented(System.Boolean)">
+<summary>
+ Sets IsImplemented, recording how to restore it in the active mutation log
+</summary>
+</member>
+<member name="M:FSharp.Compiler.TypedTree.ValMemberInfo.SetImplementedSlotSigs(Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.SlotSig})">
+<summary>
+ Sets ImplementedSlotSigs, recording how to restore it in the active mutation log
+</summary>
+</member>
 <member name="T:FSharp.Compiler.TypedTree.ValMemberInfo">
 <summary>
  Represents the extra information stored for a member
@@ -23758,6 +23768,11 @@ Get the signature for the value&apos;s XML documentation
  Sets the inline information for this value. Used by the type checker
  to downgrade an erroneously-recursive inline binding to non-inline
  so that the optimizer does not cascade further diagnostics.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.TypedTree.Val.SetHasBeenReferencedTo(System.Boolean)">
+<summary>
+ Sets or clears whether the value has been referenced, recording how to restore it in the active mutation log
 </summary>
 </member>
 <member name="M:FSharp.Compiler.TypedTree.Val.SetData(FSharp.Compiler.TypedTree.Val)">
@@ -24303,6 +24318,11 @@ Get the signature for the value&apos;s XML documentation
  Sets whether a type variable has a static requirement
 </summary>
 </member>
+<member name="M:FSharp.Compiler.TypedTree.Typar.SetSolution(Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.TypedTree.TType})">
+<summary>
+ Sets the solution of an inference variable
+</summary>
+</member>
 <member name="M:FSharp.Compiler.TypedTree.Typar.SetRigidity(FSharp.Compiler.TypedTree.TyparRigidity)">
 <summary>
  Sets the rigidity of a type variable
@@ -24351,6 +24371,11 @@ Get the signature for the value&apos;s XML documentation
 <member name="M:FSharp.Compiler.TypedTree.Typar.SetAttribs(Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.Attrib})">
 <summary>
  Set the attributes on the type parameter
+</summary>
+</member>
+<member name="M:FSharp.Compiler.TypedTree.Typar.RecordUndo">
+<summary>
+ Records how to restore this type variable&apos;s state in the active mutation log, if any
 </summary>
 </member>
 <member name="M:FSharp.Compiler.TypedTree.Typar.PreserveDeclaredName">
@@ -26235,6 +26260,32 @@ Get the signature for the value&apos;s XML documentation
 <member name="P:FSharp.Compiler.TypedTree.ValInline.ShouldInline">
 <summary>
  Returns true if the implementation of a value must always be inlined
+</summary>
+</member>
+<member name="P:FSharp.Compiler.TypedTree.MutationLog.Current(System.Collections.Generic.List{Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit}})">
+<summary>
+ The active log of this thread, or null.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.TypedTree.MutationLog.Current">
+<summary>
+ The active log of this thread, or null.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.TypedTree.MutationLog.Unlogged``1(Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,``0})">
+<summary>
+ Runs `f` with no log active, for what has no earlier state an undo should go back to.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.TypedTree.MutationLog.Undo(System.Collections.Generic.List{Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit}})">
+<summary>
+ Runs undo actions, latest first.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.TypedTree.MutationLog">
+<summary>
+ Records how to undo mutations of inference state (type variables, augmentation closing) made on this thread
+ while a log is active, so a pass that mutates shared typed trees can be undone and run again.
 </summary>
 </member>
 <member name="P:FSharp.Compiler.TypedTree.WellKnownNames.CopyOfStruct">
@@ -31308,6 +31359,11 @@ Get the signature for the value&apos;s XML documentation
  The access rights of code at the location
 </summary>
 </member>
+<member name="M:FSharp.Compiler.NameResolution.CapturedNameResolution.#ctor(FSharp.Compiler.NameResolution.Item,Microsoft.FSharp.Collections.FSharpList{System.Tuple{FSharp.Compiler.TypedTree.Typar,FSharp.Compiler.TypedTree.TType}},FSharp.Compiler.NameResolution.ItemOccurrence,FSharp.Compiler.NameResolution.NameResolutionEnv,FSharp.Compiler.AccessibilityLogic.AccessorDomain,FSharp.Compiler.Text.Range)">
+<summary>
+ For DeclarationChecker.Shift, which moves a resolution to another line
+</summary>
+</member>
 <member name="T:FSharp.Compiler.NameResolution.ItemOccurrence">
 <summary>
  Represents the kind of the occurrence when reporting a name in name resolution
@@ -32005,6 +32061,33 @@ Get the signature for the value&apos;s XML documentation
 <member name="M:FSharp.Compiler.TraitConstraintScope.CreateTraitContext(Microsoft.FSharp.Core.FSharpFunc{System.Tuple{FSharp.Compiler.TypedTree.TraitConstraintInfo,FSharp.Compiler.Text.Range,FSharp.Compiler.NameResolution.NameResolutionEnv,FSharp.Compiler.InfoReader.InfoReader},Microsoft.FSharp.Collections.FSharpList{System.Tuple{FSharp.Compiler.TypedTree.TType,FSharp.Compiler.Infos.MethInfo}}},System.Lazy{FSharp.Compiler.NameResolution.NameResolutionEnv},FSharp.Compiler.AccessibilityLogic.AccessorDomain)">
 <summary>
  Capture an extension scope whose identities follow signature remapping.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.SignatureConformance.UndoableConformance.Log(System.Collections.Generic.List{Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit}})">
+<summary>
+ When set, Isolate records in it, and only in it, how to undo what the conformance check it runs changes.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.SignatureConformance.UndoableConformance.Log">
+<summary>
+ When set, Isolate records in it, and only in it, how to undo what the conformance check it runs changes.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.SignatureConformance.UndoableConformance.Isolate``1(Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,``0})">
+<summary>
+ Runs a conformance check, recording in Log how to undo what it changes when Log is set.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.SignatureConformance.UndoableConformance">
+<summary>
+ Whether conformance checks on this thread record, in MutationLog.Current, how to undo what they change in the
+ implementation&apos;s items, so a check can see what conformance would leave and then have it undone.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.SignatureConformance.SignatureRanges">
+<summary>
+ Whether conformance checks on this thread leave the other ranges of the signature&apos;s items as they are, writing
+ only the implementation&apos;s: the signature&apos;s items are shared with every file checked after the signature.
 </summary>
 </member>
 <member name="M:FSharp.Compiler.SignatureConformance.CheckNamesOfModuleOrNamespace(FSharp.Compiler.TypedTreeOps.MemberRepresentation.DisplayEnv,FSharp.Compiler.InfoReader.InfoReader,FSharp.Compiler.TypedTree.EntityRef,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
@@ -32949,6 +33032,12 @@ Get the signature for the value&apos;s XML documentation
 <member name="P:FSharp.Compiler.CheckBasics.TcFileState.isScript">
 <summary>
  Are we in a script? if so relax the reporting of discarded-expression warnings at the top level
+</summary>
+</member>
+<member name="P:FSharp.Compiler.CheckBasics.TcFileState.recordValueReference">
+<summary>
+ Called with each value a use marks referenced (the unused-value warning reads that flag), so a caller can
+ record which values a check referenced
 </summary>
 </member>
 <member name="P:FSharp.Compiler.CheckBasics.TcFileState.createsGeneratedProvidedTypes">
@@ -34067,6 +34156,47 @@ Get the signature for the value&apos;s XML documentation
 <summary>
  Check and elaborate the &quot;left hand side&quot; of the implicit class construction
  syntax.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.CheckDeclarations.ExtendEnvWithDeclaration(FSharp.Compiler.CheckBasics.TcFileState,FSharp.Compiler.Text.Range,FSharp.Compiler.CheckBasics.TcEnv,FSharp.Compiler.Syntax.SynModuleDecl,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ Adds to env what checking synDecl in scope scopem adds to the environment after it, taking what it defines from
+ defs (the values and entities that check published) instead of checking it again. Opens and module abbreviations
+ are resolved again in env. For name resolution only: it reports nothing and publishes nothing. Not for the header
+ of a module whose declarations are checked one at a time.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.CheckDeclarations.ExitNestedModuleDeclarations(FSharp.Compiler.CheckBasics.TcFileState,FSharp.Compiler.Text.Range,FSharp.Compiler.CheckBasics.TcEnv,FSharp.Compiler.Text.Range,FSharp.Compiler.TypedTree.Entity,FSharp.Compiler.TypedTree.ModuleOrNamespaceType,Microsoft.FSharp.Collections.FSharpList{System.Tuple{Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.ModuleOrNamespaceContents},Microsoft.FSharp.Collections.FSharpList{Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit}},Microsoft.FSharp.Collections.FSharpList{System.Tuple{System.AttributeTargets,FSharp.Compiler.TypedTree.Attrib}}}},FSharp.Compiler.CheckBasics.TcEnv)">
+<summary>
+ Finishes a non-recursive &apos;module M = ...&apos; whose declarations were checked one at a time: gives the module
+ moduleContents as its type, publishes it into env&apos;s accumulator and adds it to env.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.CheckDeclarations.EnterNestedModuleDeclarations(FSharp.Compiler.CheckBasics.TcFileState,FSharp.Compiler.TypedTree.ParentRef,Microsoft.FSharp.Collections.FSharpSet{System.String},FSharp.Compiler.CheckBasics.TcEnv,FSharp.Compiler.Syntax.SynModuleDecl)">
+<summary>
+ Sets up checking the declarations of a non-recursive &apos;module M = ...&apos; one at a time: the module, and the
+ environment, parent and type names its declarations are checked in. None when that fails, after reporting it.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.CheckDeclarations.TypeNamesOfDeclarations(FSharp.Compiler.CheckBasics.TcFileState,FSharp.Compiler.CheckBasics.TcEnv,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Syntax.SynModuleDecl})">
+<summary>
+ The type names of a module&apos;s or namespace&apos;s declarations, which give a module of the same name among them the
+ Module suffix
+</summary>
+</member>
+<member name="M:FSharp.Compiler.CheckDeclarations.SolveInternalUnknowns(FSharp.Compiler.TcGlobals.TcGlobals,FSharp.Compiler.CheckBasics.TcFileState,FSharp.Compiler.TypedTreeOps.MemberRepresentation.DisplayEnv,FSharp.Compiler.TypedTree.ModuleOrNamespaceContents,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.Attrib})">
+<summary>
+ What CheckImplFileTail solves, after its defaults, of the inference variables left in the contents and attributes.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.CheckDeclarations.ApplyDefaults(FSharp.Compiler.CheckBasics.TcFileState,FSharp.Compiler.TcGlobals.TcGlobals,FSharp.Compiler.TypedTreeOps.MemberRepresentation.DisplayEnv,FSharp.Compiler.Text.Range,FSharp.Compiler.TypedTree.ModuleOrNamespaceContents,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.Attrib})">
+<summary>
+ The defaults CheckImplFileTail applies to the inference variables left unsolved in the contents and attributes.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.CheckDeclarations.TcModuleOrNamespaceElementNonMutRec(FSharp.Compiler.CheckBasics.TcFileState,FSharp.Compiler.TypedTree.ParentRef,Microsoft.FSharp.Collections.FSharpSet{System.String},FSharp.Compiler.Text.Range,FSharp.Compiler.CheckBasics.TcEnv,FSharp.Compiler.Syntax.SynModuleDecl)">
+<summary>
+ Checks one declaration of a module or namespace that is not part of a recursive group
 </summary>
 </member>
 <member name="T:FSharp.Compiler.DelegateForwarding.DirectDelegateForwardingTargetCandidate.ILMethod">
@@ -38304,6 +38434,29 @@ Get the signature for the value&apos;s XML documentation
  File identifiers and its content extract for dependency resolution
 </summary>
 </member>
+<member name="T:FSharp.Compiler.GraphChecking.FileContentEntry.Unresolvable">
+<summary>
+ Something the syntax cannot attribute to a name, such as the `?` operator.
+ Only declaration content reads this; mkFileContent leaves it out.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.GraphChecking.FileContentEntry.FieldOrCaseName">
+<summary>
+ A record label or union case. Only declaration content reads this; mkFileContent leaves it out.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.GraphChecking.FileContentEntry.MemberName">
+<summary>
+ A member, property, field or extension: a name after a dot, or one a construct calls implicitly.
+ Only declaration content reads this; mkFileContent leaves it out.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.GraphChecking.FileContentEntry.Name">
+<summary>
+ A name resolved in the environment: an unqualified identifier, or any segment of a qualified one.
+ Only declaration content reads this; mkFileContent leaves it out.
+</summary>
+</member>
 <member name="T:FSharp.Compiler.GraphChecking.FileContentEntry.ModuleName">
 <summary>
  A single identifier that could be the name of a module.
@@ -38455,10 +38608,27 @@ Get the signature for the value&apos;s XML documentation
  Functions for operating on the Graph type.
 </summary>
 </member>
+<member name="M:FSharp.Compiler.GraphChecking.TrieMapping.declarationNames(FSharp.Compiler.Syntax.SynModuleDecl)">
+<summary>
+ The names a declaration of an implementation file defines: values, types, union cases, record fields, members,
+ custom operation names, modules, namespaces, and every such name inside a nested module or namespace fragment.
+ The flag says whether a custom operation&apos;s name is not a string literal, so a name may be missing.
+</summary>
+</member>
 <member name="M:FSharp.Compiler.GraphChecking.TrieMapping.mkTrie(FSharp.Compiler.GraphChecking.FileInProject[])">
 <summary>
  Process all the files (in parallel) in a project to construct a Root TrieNode.
  When the project has signature files, the implementation counterparts will not be processed.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.GraphChecking.FileContentMapping.visitSynAttributes(Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Syntax.SynAttributeList})">
+<summary>
+ The entries of attributes, including those only declaration content reads.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.GraphChecking.FileContentMapping.visitSynModuleDecl(FSharp.Compiler.Syntax.SynModuleDecl)">
+<summary>
+ The entries of one declaration of an implementation file, including those only declaration content reads.
 </summary>
 </member>
 <member name="M:FSharp.Compiler.GraphChecking.FileContentMapping.mkFileContent(FSharp.Compiler.GraphChecking.FileInProject)">
@@ -38933,6 +39103,35 @@ Get the signature for the value&apos;s XML documentation
  Represents the kind of member element in a documentation comment ID (the `M:`/`P:`/`E:`
  members carried by ParsedDocCommentId.Member). Types, fields and namespaces have their own
  ParsedDocCommentId cases and so do not appear here.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Symbols.FSharpDocSource.Owners">
+<summary>
+ The declarations whose comment this is, in FCS&apos;s order: the first with a non-empty comment is the one shown
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Symbols.FSharpDocSource.InheritOwners">
+<summary>
+ For an `&lt;inheritdoc/&gt;`, the declarations it can inherit from
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Symbols.FSharpDocSource.Compose(Microsoft.FSharp.Core.FSharpFunc{FSharp.Compiler.Symbols.FSharpDocOwner,Microsoft.FSharp.Core.FSharpValueOption{FSharp.Compiler.Xml.XmlDoc}})">
+<summary>
+ The documentation from each declaration&apos;s comment as `commentOf` gives it: XmlDoc.Empty for none, and ValueNone
+ for a declaration whose comment isn&apos;t known, which makes it the one the check has
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Symbols.FSharpDocSource">
+<summary>
+ Where a tooltip element&apos;s documentation comes from: the declarations whose comments it reads, and how FCS makes the
+ documentation from them, so it can be made again from newer comments with the same result as a check of them.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Symbols.FSharpDocOwner">
+<summary>
+ A declaration whose `///` comment a tooltip&apos;s documentation is read from: its file, and a path that names it there
+ from that file&apos;s parse alone. The path is the enclosing namespaces, modules and types by name, then the declaration&apos;s
+ kind and name, and for a member its place among the members of its kind and name.
 </summary>
 </member>
 <member name="T:FSharp.Compiler.Symbols.FSharpXmlDoc.FromXmlFile">
@@ -40889,6 +41088,27 @@ Get the signature for the value&apos;s XML documentation
 <member name="M:FSharp.Compiler.Symbols.XmlDocSigParser.parseDocCommentId(System.String)">
 <summary>
  Parse a documentation comment ID string (e.g., &quot;M:Namespace.Type.Method(System.String)&quot;)
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Symbols.SymbolHelpers.DocScope.#ctor(Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.TypedTree.ModuleOrNamespaceType},System.String,System.Lazy{System.Collections.Generic.HashSet{System.ValueTuple{System.Int32,System.Int32,System.String}}},System.Lazy{System.Collections.Generic.HashSet{System.ValueTuple{System.Int64,System.Int32,System.Int32}}})">
+<summary>
+ `signature`: the check&apos;s signature, in which a declaring module is found as it is now
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Symbols.SymbolHelpers.DocScope">
+<summary>
+ What the doc sources of one tooltip share: each type&apos;s members, scanned once
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Symbols.SymbolHelpers.GetDocSourceOfMethInfoItem(FSharp.Compiler.InfoReader.InfoReader,FSharp.Compiler.Symbols.SymbolHelpers.DocScope,FSharp.Compiler.Text.Range,FSharp.Compiler.NameResolution.Item,FSharp.Compiler.Infos.MethInfo,System.Boolean)">
+<summary>
+ Where GetXmlCommentForMethInfoItem&apos;s documentation is read from, `loaded` from an XML file when GetXmlDocFromLoader
+ is applied to it
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Symbols.SymbolHelpers.GetDocSourceOfItem(FSharp.Compiler.InfoReader.InfoReader,FSharp.Compiler.Symbols.SymbolHelpers.DocScope,FSharp.Compiler.Text.Range,FSharp.Compiler.NameResolution.Item)">
+<summary>
+ Where GetXmlCommentForItem&apos;s documentation is read from. None when that isn&apos;t known.
 </summary>
 </member>
 <member name="M:FSharp.Compiler.Symbols.FSharpExprPatterns.|WitnessArg|_|(FSharp.Compiler.Symbols.FSharpExpr)">
@@ -46346,12 +46566,1842 @@ Get the signature for the value&apos;s XML documentation
  this process, as in watch mode, gets the names a fresh compilation gives instead of continuing from its last check.
 </summary>
 </member>
+<member name="T:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.Shown`1">
+<summary>
+ What sprintf &quot;%A&quot; gave for each key, kept: the few flag and kind values a signature has are formatted over and
+ over, and formatting them was most of the cost of describing it. Only types with few values are kept, so the
+ tables stay small for the life of the process. A struct tuple holds the key, as some values, such as a union
+ case represented by null, are null.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.computeDeclaration(FSharp.Compiler.TypedTree.ModuleOrNamespaceType,Microsoft.FSharp.Collections.FSharpList{System.Tuple{FSharp.Compiler.TypedTree.Val,FSharp.Compiler.TypedTree.Expr}},Microsoft.FSharp.Core.FSharpFunc{FSharp.Compiler.TypedTree.Val,Microsoft.FSharp.Core.FSharpFunc{FSharp.Compiler.TypedTree.ValMemberInfo,Microsoft.FSharp.Core.FSharpOption{System.Tuple{Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.SlotSig},System.Boolean}}}})">
+<summary>
+ What the code after a declaration sees of it: its contribution to the module or namespace it is in, and the
+ bodies of its inline values. Numbering starts again for each declaration, so a fingerprint depends neither on
+ other declarations nor on the order they were checked in. A member&apos;s implemented slots come from `slotsOf`:
+ closing the inference scope completes them (see DeclarationCheck.slotsAtCheck).
+</summary>
+</member>
+<member name="M:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.describe(FSharp.Compiler.TypedTree.ModuleOrNamespaceType,FSharp.Compiler.CheckDeclarations.TopAttribs,Microsoft.FSharp.Collections.FSharpList{System.Tuple{FSharp.Compiler.TypedTree.Val,FSharp.Compiler.TypedTree.Expr}},Microsoft.FSharp.Core.FSharpFunc{FSharp.Compiler.TypedTree.Val,Microsoft.FSharp.Core.FSharpFunc{FSharp.Compiler.TypedTree.ValMemberInfo,Microsoft.FSharp.Core.FSharpOption{System.Tuple{Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.SlotSig},System.Boolean}}}})">
+<summary>
+ Describes a module type, then the given inline values&apos; bodies, with type parameters and local values numbered
+ from 0 in the order they first appear. A member&apos;s implemented slots and whether it is implemented come from
+ `slotsOf`; None makes the module type not describable.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.generatedName(System.String)">
+<summary>
+ A compiler-generated name (basic@line, then -n for the n-th earlier name of that basic name) without its count:
+ a check numbers the names over what it checks, so a file checked whole and the same file checked one
+ declaration at a time number them differently. Nothing outside the file can name such a value or field.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.accessPathText(FSharp.Compiler.TypedTree.CompilationPath)">
+<summary>
+ sprintf &quot;%A&quot; of an access path, written out rather than kept by value: a project has a path for every module,
+ and a table of them would grow with every name ever typed. A path %A could break over lines, or whose names
+ it could escape, goes to sprintf, kept for the path object.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.longAccessPaths">
+<summary>
+ sprintf &quot;%A&quot; of the long access paths, kept by the CompilationPath, so only as long as the typed tree holding it
+</summary>
+</member>
+<member name="M:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.flag(System.Boolean)">
+<summary>
+ sprintf &quot;%b&quot; of the value.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.kindText(FSharp.Compiler.TypedTree.ModuleOrNamespaceKind)">
+<summary>
+ sprintf &quot;%A&quot; of a module or namespace kind.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.SourceCodeServices.SignatureFingerprint.shownBy``2(``0,``1)">
+<summary>
+ sprintf &quot;%A&quot; of the value, kept by a key that is equal only for values that print the same: the value itself
+ where its type&apos;s equality is structural, or else every part of it that printing shows (ModuleOrNamespaceKind
+ and SynMemberFlags have custom equality that ignores some of them).
+</summary>
+</member>
 <member name="T:FSharp.Compiler.SourceCodeServices.SignatureFingerprint">
 <summary>
  What the files that depend on a file see of it: the types, values, members and attributes its signature declares,
  without ranges or stamps, and with type parameters numbered by position. Equal fingerprints mean the dependents
  would check the same against either signature. Anything it cannot describe exactly gives None, so the file
  always counts as changed.
+</summary>
+</member>
+<member name="F:FSharp.Compiler.Declarations.DeclarationChecker.AfterUndoHook@">
+<summary>
+ Checks one declaration in the environment after an earlier one, or the first. Each call has its own checker
+ state and accumulator, so calls may come in any order, again, or at the same time (they take the file&apos;s check
+ lock in turn, as every check of the file does), without publishing into the file setup or another result&apos;s
+ module contents. It first undoes what the latest FinishFile on the same
+ FileStart changed in the earlier declarations, so it sees them as their checks left them.
+
+ A check still changes earlier results in place, and nothing undoes that: it can solve the inference variables
+ an earlier declaration left free (LeavesFreeTypars), and it marks the earlier values it uses as referenced
+ (SetHasBeenReferenced). DependsOnLaterDeclarations says when that matters: such a result is re-checked when
+ any later declaration of its file changes, is added or is removed.
+
+ Check a declaration in the environment ExtendEnv assembles from the current results of the declarations before
+ it: the EnvAfter of an earlier check holds those declarations as they were then.
+
+ A nested module&apos;s header creates the module&apos;s entity, the parent of the values its declarations define, and
+ those declarations are checked in the environment it leads to. So when a header is checked again, the module&apos;s
+ declarations must be checked again after it. The first declaration after a module gives the module its
+ contents so far as its type, as FinishFile does: the module&apos;s entity is shared, and the last of them wins.
+ Runs with the file&apos;s path in CheckDeclaration, after it undid the latest finish and before it takes the file&apos;s
+ check lock. For tests.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationChecker.AfterUndoHook(Microsoft.FSharp.Core.FSharpFunc{System.String,Microsoft.FSharp.Core.Unit})">
+<summary>
+ Checks one declaration in the environment after an earlier one, or the first. Each call has its own checker
+ state and accumulator, so calls may come in any order, again, or at the same time (they take the file&apos;s check
+ lock in turn, as every check of the file does), without publishing into the file setup or another result&apos;s
+ module contents. It first undoes what the latest FinishFile on the same
+ FileStart changed in the earlier declarations, so it sees them as their checks left them.
+
+ A check still changes earlier results in place, and nothing undoes that: it can solve the inference variables
+ an earlier declaration left free (LeavesFreeTypars), and it marks the earlier values it uses as referenced
+ (SetHasBeenReferenced). DependsOnLaterDeclarations says when that matters: such a result is re-checked when
+ any later declaration of its file changes, is added or is removed.
+
+ Check a declaration in the environment ExtendEnv assembles from the current results of the declarations before
+ it: the EnvAfter of an earlier check holds those declarations as they were then.
+
+ A nested module&apos;s header creates the module&apos;s entity, the parent of the values its declarations define, and
+ those declarations are checked in the environment it leads to. So when a header is checked again, the module&apos;s
+ declarations must be checked again after it. The first declaration after a module gives the module its
+ contents so far as its type, as FinishFile does: the module&apos;s entity is shared, and the last of them wins.
+ Runs with the file&apos;s path in CheckDeclaration, after it undid the latest finish and before it takes the file&apos;s
+ check lock. For tests.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationChecker.AfterUndoHook">
+<summary>
+ Checks one declaration in the environment after an earlier one, or the first. Each call has its own checker
+ state and accumulator, so calls may come in any order, again, or at the same time (they take the file&apos;s check
+ lock in turn, as every check of the file does), without publishing into the file setup or another result&apos;s
+ module contents. It first undoes what the latest FinishFile on the same
+ FileStart changed in the earlier declarations, so it sees them as their checks left them.
+
+ A check still changes earlier results in place, and nothing undoes that: it can solve the inference variables
+ an earlier declaration left free (LeavesFreeTypars), and it marks the earlier values it uses as referenced
+ (SetHasBeenReferenced). DependsOnLaterDeclarations says when that matters: such a result is re-checked when
+ any later declaration of its file changes, is added or is removed.
+
+ Check a declaration in the environment ExtendEnv assembles from the current results of the declarations before
+ it: the EnvAfter of an earlier check holds those declarations as they were then.
+
+ A nested module&apos;s header creates the module&apos;s entity, the parent of the values its declarations define, and
+ those declarations are checked in the environment it leads to. So when a header is checked again, the module&apos;s
+ declarations must be checked again after it. The first declaration after a module gives the module its
+ contents so far as its type, as FinishFile does: the module&apos;s entity is shared, and the last of them wins.
+ Runs with the file&apos;s path in CheckDeclaration, after it undid the latest finish and before it takes the file&apos;s
+ check lock. For tests.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.WindowOpen(FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.Declarations.DeclarationResult[],System.Threading.CancellationToken)">
+<summary>
+ Whether an inference variable that any of `results` left is still open, with the latest finish undone: the
+ finish&apos;s defaults never count as solving one. Results checked in order with nothing checked after the last are
+ what later declarations would see.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.ViewResults(FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.Declarations.DeclarationResult[],FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ Check results over `results` without closing the file: the sinks merged and the end environment assembled, with
+ no tail run and nothing changed. For queries of names and types at a position (completion); they have no
+ diagnostics, assembly signature or implementation file, and read the declarations&apos; typed trees as the latest
+ finish left them, and the file&apos;s defaults applied to the results of CheckDeclarationAdHoc among `results`, which
+ are this view&apos;s alone. The members a replay hides are hidden and back before this returns, under the FileStart&apos;s
+ lock; a query must not overlap another thread&apos;s ExtendEnv.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.SymbolKey(FSharp.Compiler.Symbols.FSharpSymbol)">
+ <summary>
+ A text key for a symbol, equal for a definition, its copies in later files' signatures and in another project's
+ in-memory assembly, and the objects an older check holds: the defining assembly, the kind, the path and name, and
+ for a member the types of its arguments, which tell overloads apart. None for a local.
+ </summary>
+ <remarks>
+ Not an index among overloads: a signature can list them in another order than its implementation, and an index
+ shifts when one is added before it, when the same text still names the same overload. Read inside a read of the
+ file that holds the symbol.
+ </remarks>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.SignatureUses(FSharp.Compiler.Declarations.ProjectContext,FSharp.Compiler.Declarations.FileSignature)">
+<summary>
+ What a signature file&apos;s check resolved: each range, whether it defines, and the symbol. The ranges are this check&apos;s
+ (FileSig.Next may keep another check for later files).
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.SignatureLocation(FSharp.Compiler.Declarations.ProjectContext,FSharp.Compiler.Declarations.FileSignature,System.String,System.Boolean,System.Threading.CancellationToken)">
+<summary>
+ The range in a signature file of what `key` names, read from this check of it, which FileSig.Next may have kept
+ from later files for having the same print. None when it defines no such thing, or more than one: a property&apos;s
+ getter and setter count as one, the getter, as FCS&apos;s location does. `conformed` says a current definition with this
+ key conformed to something in this signature: a member more generic than its signature then has another key there,
+ and the one member of its name, if there is one, is what it conformed to.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.ShiftFrom(FSharp.Compiler.Declarations.DeclarationResult,FSharp.Compiler.Declarations.ParsedDeclaration)">
+<summary>
+ Under the FileStart&apos;s lock.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.Shift(FSharp.Compiler.Declarations.DeclarationResult,FSharp.Compiler.Declarations.ParsedDeclaration)">
+<summary>
+ The result of `decl`, the same declaration as `result`&apos;s at another line, without checking it again: when
+ `decl` has the result&apos;s text (IsUnchangedFrom), the same start column and is in the same module, but starts on
+ another line. Every range of what the check left is moved by the line delta: its typed contents, the values,
+ entities and type parameters it made (moved in place: they belong to this result, which `result` no longer
+ is), its name resolutions, its diagnostics and what the finish replays from it. The fingerprint, the flags,
+ TypedUses and references are kept, and the delta is the same object (IsSameDelta). FinishFile reuses what it
+ computed for `result` for the new result too (FileResult.Reused), its diagnostics only when it had none.
+
+ ValueNone when the declaration is not the same at another line, or when what the check left holds a range of
+ the declaration&apos;s own syntax elsewhere in the file (which another declaration&apos;s, moved or not, could be), or
+ deferred union nullness checks (Leftovers.HasDeferredChecks): check the declaration again. The other checks the
+ finish runs for it are run with what they report, and what they raise, moved.
+
+ Like CheckDeclaration, it undoes the latest FinishFile on the same FileStart first, under the FileStart&apos;s lock
+ and then the file&apos;s check lock, so no finish&apos;s saved values (conformance&apos;s other ranges among them) are left to
+ be restored over what it moves.
+
+ A result that was shifted holds items another result now owns, at their moved lines. Shifting it again, as a
+ superseded caller may, shifts the result it was last shifted to instead (from that one&apos;s line), and gives that
+ result itself when `decl` starts where it does: a shift is never applied twice to the same items.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.ProjectAssembly(FSharp.Compiler.Declarations.ProjectContext,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Declarations.FileResult},Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Declarations.FileSignature})">
+<summary>
+ The project&apos;s assembly from its files&apos; results and signatures, as an incremental build gives one: `files` are
+ the implementation files&apos; results and `signatures` every file&apos;s, in file order. Each signature must be what the
+ files after it were checked against: one holding an entity of another version of an earlier file would pickle
+ a reference to nothing. A project with type provider generated types has none: the file at the path is read
+ instead.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.PrintsNow(FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.Declarations.DeclarationResult[])">
+<summary>
+ The fingerprints of `results` as they stand, with the latest finish undone: for a result that depended on later
+ declarations, what the declarations after them see once they have been solved.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.FinishFile(FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.Declarations.DeclarationResult[],FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ Builds the file from the declarations&apos; results, in declaration order, closes its inference scope, and takes
+ the declarations&apos; final fingerprints.
+
+ The file&apos;s accumulators, namespace entities and checker state are new each time. A &apos;module X.Y&apos; file&apos;s module
+ entity is not: it is the setup&apos;s, the parent of the declarations&apos; values, shared by every finish on this
+ FileStart. Each finish gives it a new type, so the last finish wins, and an earlier FileResult shows that
+ finish&apos;s module contents. The same holds for a nested module&apos;s entity, which its header&apos;s result holds.
+
+ Closing the inference scope changes the declarations&apos; typed trees in place: defaults and other solutions of
+ their inference variables, trait solutions, closed augmentations, the slots members implement (whose check-time
+ form the fingerprints keep, see DeclarationCheck.slotsAtCheck). These are recorded and undone before the
+ next finish or declaration check on this FileStart, so a finish over the same or other results gives what a
+ full check would. Finishes on one FileStart are serialized, by its lock; a finish must not overlap a
+ declaration check on the same FileStart.
+
+ The diagnostics come from `parse`, which must be the parse of the file&apos;s current text (the FileStart&apos;s own
+ parse only while the text is unchanged): its parse diagnostics, and its #nowarn scopes, which filter every
+ declaration&apos;s diagnostics again and decide which errors stop the finish pass from reporting. A #nowarn is not
+ a declaration, so adding or removing one changes no result: only this parse carries it.
+
+ An error that escapes closing the inference scope is recovered from as a full check&apos;s CheckOneInput does:
+ the file then adds nothing to later files&apos; environments, and its check results have no implementation file.
+
+ A result given to the previous finish on the same FileStart, rendered then with the same warning options and
+ line directives, keeps what that finish computed for it: its final fingerprint, its finish TypedUses and its
+ rendered diagnostics (FileResult.Reused counts them). Computed again every time are a result that
+ DependsOnLaterDeclarations (later declarations solve its types in place), one whose check left an unsolved
+ inference variable anywhere in what it checked (LeavesUnsolved: the file-end defaults solve it, or stop at an
+ earlier failing default and leave it, so its messages depend on the rest of the file), and one whose final
+ fingerprint is not describable (it counts as changed every time). Every other result holds no variable any
+ whole-file pass of the finish can solve or rename, so what it computed for that result stays what it is.
+
+ When every final fingerprint and the file&apos;s own fingerprint (for a file with a signature file, the signature
+ file&apos;s) equal the previous finish&apos;s, for the same declarations, the result&apos;s Signature is the previous
+ finish&apos;s object, so the files after it see no new copy. Its check results are built on first read, from
+ what the finish captured.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.FileDependencies(FSharp.Compiler.Declarations.ProjectContext,FSharp.Compiler.CodeAnalysis.FSharpParseFileResults[])">
+<summary>
+ For each of the project&apos;s files, given in file order, the ascending indices of the earlier files checking it
+ reads: the file dependency graph graph-mode checking builds, transitively closed. A file that depends on a
+ signature file does not depend on its implementation file when their qualified names match: the setup adds the
+ signature&apos;s contents to the implementation environment instead, as graph mode&apos;s ArtificialImplFile node does
+ (see stateBefore). When they differ, it depends on the implementation file, as a check of every earlier file
+ reads it.
+
+ A file also depends on every earlier file that declares an entity of the same fully qualified name, or a
+ namespace of a module&apos;s name (ruling R19, see DeclarationCheck.declaredNames): adding it to the checker state
+ reports the clash, whether or not either file uses the other.
+
+ `parses` must be one parse of each of the project&apos;s source files, in file order. BeginFile, CheckFile and
+ CheckSignatureFile accept the signatures of these files as `before`, in place of every earlier file, for these
+ parses, while each earlier one is still the latest parse of its file.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.FailingProjectAssembly(System.String)">
+<summary>
+ For tests: an assembly whose pickle raises.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.ExtendEnvAdHoc(FSharp.Compiler.Declarations.DeclEnv,FSharp.Compiler.Declarations.DeclarationResult)">
+<summary>
+ ExtendEnv, leaving the latest finish in effect and every module&apos;s type as it is. For an environment that only
+ CheckDeclarationAdHoc and queries read: no finish follows to apply again what an undo takes back.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.ExtendEnv(FSharp.Compiler.Declarations.DeclEnv,FSharp.Compiler.Declarations.DeclarationResult)">
+<summary>
+ The environment after the declaration of `result`, assembled from `envBefore` without checking it again: what
+ it defined (its values and entities), what it opened, its module structure. For name resolution it equals the
+ environment a fresh check of the declaration in envBefore would leave, with the definitions of this result.
+ A stored EnvAfter holds the earlier declarations as they were when it was checked; a declaration&apos;s environment
+ is instead built by folding ExtendEnv over the current results of the declarations before it, from the
+ environment BeginFile gave. Like CheckDeclaration, it first undoes what the latest FinishFile on the same
+ FileStart changed.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.DefinitionLocation(FSharp.Compiler.CodeAnalysis.FSharpCheckFileResults,System.String,System.Threading.CancellationToken)">
+<summary>
+ The location of the definition of what `key` names in a file&apos;s check results: its signature location, which is
+ the implementation&apos;s when the file has no signature, or the signature doesn&apos;t expose it, or it didn&apos;t conform for
+ errors. A signature file&apos;s range here may be from an older check of it. None when the file doesn&apos;t define it, or
+ defines it twice. Read inside a read of the file.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.CreateProject(FSharp.Compiler.CodeAnalysis.FSharpProjectOptions,System.Collections.Generic.IReadOnlyDictionary{System.String,FSharp.Compiler.Declarations.ProjectAssembly})">
+<summary>
+ A project context in which each `-r:` whose path is a key of `references` is that project&apos;s in-memory assembly,
+ not the file at the path. Everything else is as CreateProject.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.CountDeclarations(FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ How many declarations Split gives for the parse, counted from the syntax tree alone: nothing is copied or keyed.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.Content(FSharp.Compiler.Declarations.ParsedDeclaration)">
+<summary>
+ The names the declaration defines and uses. A module header has only its name and its attributes&apos; uses.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.CheckFile(FSharp.Compiler.Declarations.ProjectContext,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Declarations.FileSignature},FSharp.Compiler.CodeAnalysis.FSharpParseFileResults,Microsoft.FSharp.Core.FSharpOption{System.Boolean})">
+<summary>
+ Checks an implementation file whole, as a full check does, after the files before it: every earlier file, or
+ those FileDependencies gives for this parse. It keeps no per-declaration state: the result has no
+ fingerprints. It checks with no name-resolution sink, as a project check does; the result&apos;s check results are
+ built when first read (FileResult.CheckResults).
+
+ The diagnostics come from `parse`, filtered with its #nowarn scopes, as FinishFile&apos;s do.
+
+ With `fingerprint` false, nothing is expected to read the signature&apos;s fingerprint (no later file depends on
+ the file): it is taken on first read instead. It describes names and types only, nothing the file&apos;s counters
+ give, so that read needs no lock.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.CheckDeclarationAdHoc(FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.Declarations.DeclEnv,FSharp.Compiler.Declarations.ParsedDeclaration,System.Threading.CancellationToken)">
+<summary>
+ CheckDeclaration for a result only queries read, never finished or depended on. It leaves the latest finish in
+ effect and every module&apos;s type as it is. CheckDeclaration would undo the finish, and no finish follows a query:
+ the published FileResult&apos;s queries would then read the undone state until the next edit, with a defaulted type
+ unsolved (`ResizeArray&lt;&apos;a&gt;`) and a signature file&apos;s docs gone. What the finish solved stays solved while this
+ checks: at a settled file an earlier declaration&apos;s open variables are all in a segment&apos;s rows, so check a segment
+ from its leader to its last row, whose new results hold new variables and types.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.AssembleEnvAtEnd(FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.Declarations.DeclarationResult[],System.Tuple{System.Object,FSharp.Compiler.Declarations.DeclEnv}[],Microsoft.FSharp.Core.FSharpValueOption{FSharp.Compiler.NameResolution.TcResultsSinkImpl[]})">
+<summary>
+ The environment after `results`, folded from BeginFile&apos;s with ExtendEnv, and the environment after each. The
+ results at the start of `known` keep theirs: a shifted result has its check&apos;s ShareKey and holds what it holds. A
+ file&apos;s end is inside its last module, as a full check&apos;s is; a declaration checked whole has no replay for what it
+ leaves inside it, so the environment its check left stands. Under Sync, with no finish in effect to undo.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.AnsweringDeclarations(FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.Declarations.DeclarationResult[],FSharp.Compiler.CodeAnalysis.FSharpParseFileResults,System.Int32,System.Int32)">
+<summary>
+ What a query at the 1-based line and 0-based column of check results over `results` can read, by the rule queries
+ use (GetBestEnvForPos): the most deeply nested environment around the position and the nearest one before it inside
+ that. Which of the two it takes depends on how many record fields each knows, and that is only known once both
+ are current, so these are both: the indexes of the declarations that captured them; the index of the declaration
+ a module&apos;s leaving reported one before, or the number of results for after the last, or -1; and whether nothing was
+ captured around or before it, when the environment at the file&apos;s end answers.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationChecker.AccessPathTexts(FSharp.Compiler.Declarations.FileSignature)">
+<summary>
+ For tests: each access path of the entities, values, fields and union cases in the signature&apos;s module type, as
+ the fingerprint writes it and as sprintf &quot;%A&quot; gives it.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.ScopesNow">
+<summary>
+ Scope ranges as the current text gives them, by the sink that captured them. `rows` holds each declaration&apos;s sink, range
+ and scope range when it was checked; `current` gives each declaration&apos;s range and scope range in the current text.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FinishShares.Signature">
+<summary>
+ None when the finish&apos;s tail failed
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FinishShares.Exits">
+<summary>
+ What leaving modules reported: at i, before the declaration at i, and last, after every declaration
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FinishShares.Envs">
+<summary>
+ The environment after each declaration as the finish assembled it, with the result&apos;s ShareKey
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.FinishShares">
+<summary>
+ What the latest finish of a FileStart computed that the next finish of it may reuse: per result given to it, by
+ its ShareKey (a shifted result has its check&apos;s), for the options and line directives it rendered with; and its
+ signature, for the keys and fingerprints it had.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FinishShare.Line">
+<summary>
+ The line the declaration started on: a shifted result reuses the diagnostics only when it has none
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.FinishShare">
+<summary>
+ What a finish rendered and fingerprinted for one result.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectAssembly.ReadsFileOnDisk">
+<summary>
+ Whether a referencing project reads the file at the path instead: a project with type provider generated types.
+ Pickles the assembly. Such a project is as of its last build.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectAssembly.Fingerprint">
+<summary>
+ Equal only when a referencing project would check the same against either: the file signatures&apos; fingerprints
+ and the assembly-level attributes (InternalsVisibleTo, AutoOpen). Unequal for anything not describable.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectAssembly.Data">
+<summary>
+ Pickled when first read: a referencing project reads it only when the fingerprint has changed.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.ProjectAssembly">
+<summary>
+ A project&apos;s assembly as a referencing project sees it, built from the project&apos;s checked files without compiling.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileResult.TopAttrs">
+<summary>
+ The assembly-level attributes the file&apos;s tail gave: its signature&apos;s fingerprint leaves them out when the file
+ has a signature file.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileResult.Signature">
+<summary>
+ FinishFile&apos;s is the previous finish&apos;s object, on the same FileStart, when every final fingerprint and the
+ file&apos;s own fingerprint are unchanged from it.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileResult.Reused">
+<summary>
+ How many results&apos; final fingerprint, finish TypedUses and rendered diagnostics came from the previous finish
+ of the same FileStart. For tests; 0 for CheckFile.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileResult.PhaseTicks">
+<summary>
+ Stopwatch ticks of each part of the finish, in source order: wait (the locks and undoing the last finish),
+ refilter, leftovers, envAtEnd, assemble, replay, tail, typedUses, render, fingerprints, signature, sinks. CheckFile&apos;s:
+ setup, tail (the check), definitions, fingerprint, render.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileResult.PhaseAllocated">
+<summary>
+ The bytes the checking thread allocated in each part, as PhaseTicks names them.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileResult.Fingerprints">
+<summary>
+ Each declaration&apos;s fingerprint after the file&apos;s inference scope is closed.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileResult.CheckResultsNotKept">
+<summary>
+ As CheckResults, for a reader that copies out what it needs: CheckFile&apos;s are checked again for this read and not
+ kept, so this result goes on holding only its inputs, unless CheckResults was read first. FinishFile&apos;s are CheckResults.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileResult.CheckResults">
+<summary>
+ Built on first read, holding the file&apos;s check lock. CheckFile&apos;s are built by checking the file again with a
+ sink in the setup it was checked in; that build raises InvalidOperationException, then and on every later
+ read, when the file&apos;s line directives are no longer those of the parse it checked: a newer parse of another
+ text of the file replaced them. FinishFile&apos;s are built from what the finish captured, with the checker state
+ the finish gave; never while a later finish or declaration check on the same FileStart undoes the finish. For a
+ file with a signature file, building them applies the conformance check to the implementation again (FinishFile
+ undid it), under the FileStart&apos;s lock and then the file&apos;s check lock, as a declaration check takes them. Their
+ queries read the declarations&apos; typed trees as they are when asked: after a later finish or declaration check on
+ the same FileStart, as it left them, as for every result checked by declaration, so a superseded FileResult&apos;s
+ queries show the implementation unconformed (without the signature&apos;s argument names and xml docs) until the
+ next finish&apos;s results are built. Query the latest FileResult.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.FileResult.GetSemanticClassification(Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.Text.Range})">
+<summary>
+ Semantic classifications for the checked file, filtered to `range` when given. FinishFile&apos;s merge its sinks
+ without building or retaining CheckResults; CheckFile&apos;s use CheckResultsNotKept unless CheckResults was already built.
+</summary>
+</member>
+<member name="F:FSharp.Compiler.Declarations.DeclarationResult.IsAdHoc@">
+<summary>
+ Made by CheckDeclarationAdHoc: its types are its own, and no finish holds it
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.ShiftedTo(FSharp.Compiler.Declarations.DeclarationResult)">
+<summary>
+ The result the latest Shift of this one gave, which owns the items it moved; null while it was not shifted.
+ Under the FileStart&apos;s lock.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.IsAdHoc(System.Boolean)">
+<summary>
+ Made by CheckDeclarationAdHoc: its types are its own, and no finish holds it
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.TypedUses">
+<summary>
+ The declarations of the project this declaration depends on through types, which its names may not show:
+ those defining every entity, value and trait solution in its checked contents, in the types of what it binds
+ and in what its checker reported resolving (so a tree damaged by error recovery is still covered), and then,
+ for each type of the project among them, the types it is made of (fields, union cases, base type, interfaces,
+ abbreviation, type parameter constraints), transitively. Assemblies the project references are left out: they
+ do not change within a session. Taken at the check, and again at the latest FinishFile given this result, which
+ can solve more; this is the union of both.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.SlotsAtCheck">
+<summary>
+ See DeclarationCheck.slotsAtCheck
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.ShiftedTo">
+<summary>
+ The result the latest Shift of this one gave, which owns the items it moved; null while it was not shifted.
+ Under the FileStart&apos;s lock.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.ShareKey">
+<summary>
+ What FinishFile keeps its computations for this result by: the check&apos;s, which shifting it keeps (see Shift)
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.References">
+<summary>
+ The module values of the project the check marked referenced: the declaration defining each, the path of the
+ module it is in, and its name
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.RawDiagnostics">
+<summary>
+ What the check reported, before filtering
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.OpenTypars">
+<summary>
+ The inference variables that made this result DependsOnLaterDeclarations, as the check left them: every one that
+ is open is one of these, and it is empty exactly when the result does not depend on later declarations.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.LeavesUnsolved">
+<summary>
+ Whether the check left an inference variable nothing has solved anywhere in what it checked, bodies included.
+ The finish&apos;s defaults solve such a variable, or not when an earlier default in the file fails, so what the
+ finish renders and takes for this result depends on the other declarations of the file.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.LeavesFreeTypars">
+<summary>
+ Whether the environment after the declaration holds inference variables nothing has solved yet
+ (ComputeUngeneralizableTypars of it holds one that is not rigid), as `let r = ref []` leaves. A later declaration&apos;s check can
+ solve them in place, and nothing undoes that, so the result depends on every later declaration of its file:
+ see DependsOnLaterDeclarations.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.IsAdHoc">
+<summary>
+ Made by CheckDeclarationAdHoc: its types are its own, and no finish holds it
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.HeldDefinitions">
+<summary>
+ Each entity and value of the project the check&apos;s TypedUses went through, with the declaration defining it. A kept
+ result can hold one its declaration&apos;s newer result no longer has (a type abbreviation re-checked with the same
+ fingerprint keeps its users), so an environment holding this result must still know where it came from: a check
+ that reaches it through this result depends on that declaration.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.Fingerprint">
+<summary>
+ The fingerprint as the check left the declaration. Finishing the file can still change it, by defaults or by
+ later declarations solving its inference variables, and only then: FileResult.Fingerprints has the final one,
+ which differs from this one only when DependsOnLaterDeclarations.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.EnvAtEnd">
+<summary>
+ The environment at the end of the enclosing scope if this is its last declaration.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.Diagnostics">
+<summary>
+ Provisional: the declaration&apos;s diagnostics filtered with the project&apos;s live options when it was checked,
+ whose #nowarn scopes are those of whichever version of the file was parsed last. FileResult.Diagnostics is
+ authoritative: FinishFile filters what the check reported with the scopes of the parse it is given, and
+ renders it after closing the inference scope, so its types show what defaults solved.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.DependsOnLaterDeclarations">
+<summary>
+ Whether later checks change this result in place, so that (ruling R12) it depends on every later declaration
+ of its file: when one changes, is added or is removed, discard this result and re-check the declaration from
+ its environment before it, and everything after it. That is when it LeavesFreeTypars, or when what it publishes
+ or an inline body of it holds an inference variable nothing has solved: a member&apos;s can be solved by a later use
+ of the member, and one only in an inline body by the finish&apos;s defaults (this over-approximates that case: no
+ later declaration reaches such a variable, but the finish changes the fingerprint). Checks also mark the values
+ they use referenced, which the unused-value warning (FS1182) reads; FinishFile recomputes those marks from the
+ current results (ruling R15), so they need no dependency.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.DeltaCombines">
+<summary>
+ Whether the delta is combined into the file&apos;s contents, as a namespace fragment&apos;s is, rather than added.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.Delta">
+<summary>
+ What the declaration publishes into the module or namespace it is in; for a module header, the module without
+ contents, which FinishFile does not merge (it finishes the module from its declarations).
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.DefinesEntities">
+<summary>
+ Whether a later result holding what the declaration publishes must hold its latest check&apos;s: another check gives new
+ entities, which entity references compare by object, so a result holding the old ones is not one to check against
+ the new ones, whatever their fingerprints say. A type abbreviation is looked through, so it counts only when its
+ target reaches another declaration of its file: the file&apos;s inferred signature remaps that file&apos;s entities, and an
+ old abbreviation would keep pointing at the unmapped one.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.CapturedScope">
+<summary>
+ The scope the check was given for the declaration (its ScopeRange then), moved by each shift of the result: the
+ scope its environments and opens hold. The current parse&apos;s scope can end elsewhere, when a declaration was added
+ or edited below it since; ScopesNow maps this one to it.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationResult.AtCheck">
+<summary>
+ When FinishFile changes more of the declaration than the declarations after it see (see
+ DeclarationCheck.whileFinished), the fingerprint of what they see, as the check left it: Fingerprint and the final
+ fingerprint are this and the description of what the finish leaves.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationResult.IsSameDelta(FSharp.Compiler.Declarations.DeclarationResult)">
+<summary>
+ Whether the two results contribute the same Val and Entity objects, by reference and in the same order.
+ For tests.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationResult.DescribeOpenTypars">
+<summary>
+ `OpenTypars`, each with where it comes from. For diagnosing why a result depends on later declarations.
+</summary>
+</member>
+<member name="F:FSharp.Compiler.Declarations.FileStart.EnvAtStart@">
+<summary>
+ The environment BeginFile gave: what the end environment is folded from
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.LastShares(System.Object)">
+<summary>
+ What the latest finish computed that the next one may reuse (a FinishShares), or null. Under Sync.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.EnvAtStart(FSharp.Compiler.Declarations.DeclEnv)">
+<summary>
+ The environment BeginFile gave: what the end environment is folded from
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.Sync">
+<summary>
+ Held while finishing the file, and while a replay hides the members later declarations add (Augmented).
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.ScopeContents">
+<summary>
+ What the scope&apos;s accumulator held before the declarations: FinishFile merges their deltas onto it.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.RawDiagnostics">
+<summary>
+ What setting up the file reported, before filtering: FinishFile filters it with its parse&apos;s #nowarn scopes
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.Parse">
+<summary>
+ The parse the file was set up from.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.LastShares">
+<summary>
+ What the latest finish computed that the next one may reuse (a FinishShares), or null. Under Sync.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.FinishUndo">
+<summary>
+ Under Sync.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.EnvAtStart">
+<summary>
+ The environment BeginFile gave: what the end environment is folded from
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileStart.Augmented">
+<summary>
+ Each type a later declaration&apos;s check gave members in place, with those members. Under Sync.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.FileStart.UndoLastFinish">
+<summary>
+ Undoes what the latest finish changed in the declarations&apos; typed trees, once.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.FileStart">
+<summary>
+ An implementation file set up for checking its declarations one at a time.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.Leftovers.HasDeferredChecks">
+<summary>
+ Deferred union nullness checks, which compare a range they keep to themselves with one in the solver&apos;s state:
+ a shift could move only one of them.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.Leftovers.Shifted(FSharp.Compiler.Declarations.DeclarationShift.Shifter)">
+<summary>
+ The checks the finish runs (post-inference checks: a member constraint retried, a type&apos;s nullness, an enum&apos;s
+ underlying type) keep the ranges they report at to themselves: each is run with what it reports, and what it
+ raises, moved. Those ranges are the ones its check&apos;s constraint solver was given (ConstraintSolver.fs: the
+ `csenv` and `m2` of PostponeOnFailedMemberConstraintResolution, SolveTypeIsEnum and AddCxTypeCanCarryNullnessInfo),
+ all of the declaration&apos;s own syntax, so a shift moves all of them. A range elsewhere in the file would be a miss
+ the finish can no longer refuse: it is counted (DeclarationShift.FinishMisses), which the tests require to be 0.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.Leftovers.MovedCheck(System.ValueTuple{System.Int32,FSharp.Compiler.Text.Range,FSharp.Compiler.Text.Position,System.Int32},Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit})">
+<summary>
+ The check run with what it reports, and what it raises, moved.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.Leftovers">
+<summary>
+ What checking left in cenv that CheckImplFileTail reads, to replay into the finish&apos;s own cenv.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.FinishUndo">
+<summary>
+ How to undo what the latest finish of a file changed in its declarations&apos; typed trees, or null once undone.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.Nesting.ModuleHeader">
+<summary>
+ The header of a nested module that is in as many nested modules
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.Nesting.InModules">
+<summary>
+ A declaration, in as many nested modules
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.Nesting">
+<summary>
+ Where a result goes when the file is built from the results.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclEnv.Frames">
+<summary>
+ The nested modules the environment is inside, innermost first
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclEnv.Definitions">
+<summary>
+ The declaration defining each entity and value of the project the environment holds, by stamp: those of
+ earlier files, and of every declaration the environment was built from, including earlier versions of them
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DeclEnv">
+<summary>
+ The environment a declaration is checked in.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ModuleFrame.Checked">
+<summary>
+ What the module&apos;s declarations checked so far left, latest first
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ModuleFrame.OuterEnv">
+<summary>
+ The environment, parent and type names the module&apos;s header was checked in
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ModuleFrame.ScopeRange">
+<summary>
+ The module declaration&apos;s scope in its parent, and its range
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ModuleFrame.Entity">
+<summary>
+ None when setting up the module failed, which skips its declarations
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.ModuleFrame">
+<summary>
+ A non-recursive nested module whose declarations are checked one at a time.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.RawDiagnostics">
+<summary>
+ Keeps every diagnostic as reported, before the warning options and #nowarn scopes filter it, and passes it on.
+ The #nowarn scopes come from lexing the file: FinishFile filters what was kept again with those of the parse it
+ is given.
+</summary>
+</member>
+<member name="F:FSharp.Compiler.Declarations.FileSignature.ArtificialKey@">
+<summary>
+ Stands for the AsImplementation step among a setup&apos;s steps, as the FileSignature itself stands for Apply
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.Uses">
+<summary>
+ What a signature file&apos;s check resolved, as a sink held it: nothing else of the sink is kept
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.SemanticClassification">
+<summary>
+ Semantic classification items captured during signature checking; empty for an implementation file&apos;s signature.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.ModuleType">
+<summary>
+ The module type the file adds to the checker state, for tests
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.ModuleNamesDict">
+<summary>
+ The module-name dictionary DeduplicateParsedInputModuleName gave for this file: every earlier file&apos;s entries
+ and its own. BeginFile merges these over the earlier files.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.HasFingerprint">
+<summary>
+ Whether the fingerprint has been taken: comparing it otherwise takes it.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.Fingerprint">
+<summary>
+ What the files after this one see of it, as the file-level SignatureFingerprint describes it: for an
+ implementation file with a signature file, the signature file&apos;s. Unequal for anything not describable. A check
+ told nothing reads it takes it on first read.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.Failed">
+<summary>
+ Whether the implementation file&apos;s check failed with an error it recovered from (as CheckOneInput&apos;s
+ PartialResultOnError): the file then adds nothing to the files after it, its signature file&apos;s contents
+ included, so a file set up from that signature file sees it only once the implementation file is in its setup.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.Definitions">
+<summary>
+ The declaration defining each entity and value later files see of this file, by stamp
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.AsImplementation">
+<summary>
+ For a signature file: what graph-mode checking&apos;s ArtificialImplFile node does, adding the signature&apos;s contents
+ to the environment implementation files are checked in. A file set up from a signature file without the
+ implementation file behind it sees the signature there, as in graph mode.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.FileSignature.ArtificialKey">
+<summary>
+ Stands for the AsImplementation step among a setup&apos;s steps, as the FileSignature itself stands for Apply
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.FileSignature.TyparNames">
+<summary>
+ For tests: the names of the type parameters of the signature&apos;s values.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.FileSignature.OutOfScope">
+<summary>
+ For tests: every type variable or entity the signature&apos;s types use that it does not itself hold. Empty for a
+ sound signature, as no print can tell.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.FileSignature">
+<summary>
+ What a file adds to the state later files are checked in.
+</summary>
+</member>
+<member name="F:FSharp.Compiler.Declarations.ProjectContext.ShiftRefusedHook@">
+<summary>
+ Runs with the reason each time DeclarationChecker.Shift refuses a declaration of this context whose text is
+ the same at another line. For tests and diagnosis.
+</summary>
+</member>
+<member name="F:FSharp.Compiler.Declarations.ProjectContext.RefuseShifts@">
+<summary>
+ For tests: when set, DeclarationChecker.Shift refuses every declaration of this context, so its callers check
+ them again.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectContext.ShiftRefusedHook(Microsoft.FSharp.Core.FSharpFunc{System.String,Microsoft.FSharp.Core.Unit})">
+<summary>
+ Runs with the reason each time DeclarationChecker.Shift refuses a declaration of this context whose text is
+ the same at another line. For tests and diagnosis.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectContext.RefuseShifts(System.Boolean)">
+<summary>
+ For tests: when set, DeclarationChecker.Shift refuses every declaration of this context, so its callers check
+ them again.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectContext.Dependencies(Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.Declarations.DependencySnapshot})">
+<summary>
+ What the latest FileDependencies computed. A reference, so reads and writes are atomic.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectContext.ShiftRefusedHook">
+<summary>
+ Runs with the reason each time DeclarationChecker.Shift refuses a declaration of this context whose text is
+ the same at another line. For tests and diagnosis.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectContext.ShiftFinishMisses">
+<summary>
+ How many checks the finish ran for shifted results of any context in the process reported at a range of their
+ file outside their declaration (see Leftovers.Shifted). For tests, which require 0.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectContext.RefuseShifts">
+<summary>
+ For tests: when set, DeclarationChecker.Shift refuses every declaration of this context, so its callers check
+ them again.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectContext.Dependencies">
+<summary>
+ What the latest FileDependencies computed. A reference, so reads and writes are atomic.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectContext.CheckResultsBuilt">
+<summary>
+ For tests: how many times CheckFile&apos;s results on this context built a name-resolution sink and check results.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.ProjectContext.SetLatestParse(FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ The latest parse Parse made of each file, set while the file&apos;s parse lock is held.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.ProjectContext.ParseLock(System.String)">
+<summary>
+ Held while a file is parsed and its #nowarn scopes, which the parse records in the project&apos;s options, are
+ copied: parses of one file serialize, parses of different files do not.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.ProjectContext.HoldingCheckLock``1(System.String,Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,``0})">
+<summary>
+ Runs `f` holding the file&apos;s check lock, as a declaration check does. For tests.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.ProjectContext">
+<summary>
+ A project&apos;s options, references and initial checking state.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ProjectChecks.SetupRoot">
+<summary>
+ The initial checker state, from which each setup&apos;s steps, in file order, lead to the states setups reached
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.ProjectChecks.SetLatestParse(FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ The latest parse Parse made of each file, set while the file&apos;s parse lock is held.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.ProjectChecks.IsBefore(System.String,System.String)">
+<summary>
+ Whether `fileName` is a project file that comes before `other`.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.ProjectChecks.IndexOf(System.String)">
+<summary>
+ The project file&apos;s index, or -1.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.ProjectChecks.FileLock(System.String)">
+<summary>
+ Held from resetting a file&apos;s compiler-generated-name counters through the check that generates its names:
+ the counters are the project&apos;s, by file, so two checks of one file must not interleave there. Checks of
+ different files do not wait for each other.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.ProjectChecks">
+<summary>
+ What the checks of a project share that does not reach its parses, so a lazily built result can hold it: the
+ compiler state, a lock per file, the setups reached, and the test counter.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.SetupNode">
+<summary>
+ A checker state some setup reached: the initial state, with the steps on the path to it applied in order. The state
+ after one more step is kept while the step&apos;s key (the FileSignature it applies) is alive.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DependencySnapshot.MatchedSignatures">
+<summary>
+ The signature files whose implementation file has the same qualified name, both deduplicated: checking the
+ implementation file gives it that signature, so a setup can stand the signature in for it
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DependencySnapshot.ModuleNamesBefore">
+<summary>
+ The module-name dictionary each file is deduplicated against: every earlier file&apos;s entries, as checking the
+ whole project gives them
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DependencySnapshot">
+<summary>
+ What FileDependencies computed from one parse of every file of the project.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.SupersededLineDirectivesException">
+<summary>
+ A check was refused because the process&apos;s #line directives of the file are not its parse&apos;s: a newer parse of
+ another text of the file replaced them. The check is right once they are its parse&apos;s again.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.StaleDependenciesException">
+<summary>
+ A scoped `before` was refused because the dependency snapshot it would be checked against is not current for the
+ file: FileDependencies has not been given this parse with the latest parse of every earlier file. Checking again
+ with current dependencies, or every earlier file, is accepted.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.Within">
+<summary>
+ The key of the module header this declaration is directly inside, if any. A re-checked header gives the module
+ a new entity, the parent of its declarations&apos; values, so every declaration under it must be checked again:
+ an edge from the header to them with no fingerprint cutoff.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.Text">
+<summary>
+ The declaration&apos;s source text, from the start of its range to its end. Text alone does not decide a module
+ header is unchanged: use IsUnchangedFrom, which also compares HeaderInputs.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.SyntaxHash">
+<summary>
+ A hash of the declaration&apos;s source text. Unequal hashes mean the text changed; equal ones do not prove
+ it is the same, so compare Text for that.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.Syntax">
+<summary>
+ The whole declaration; for a module header, the whole module.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.Source">
+<summary>
+ The source text of the parse this declaration was split from.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.Siblings">
+<summary>
+ The declarations of the enclosing module or namespace, this one included: a module&apos;s suffix reads their types
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.ScopeRange">
+<summary>
+ The range the declaration&apos;s definitions are in scope for, as TcModuleOrNamespaceElementsNonMutRec gives it.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.Range">
+<summary>
+ The declaration&apos;s range; for a module header, from its start to the &apos;=&apos; after the module&apos;s name.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.HeaderInputs">
+<summary>
+ For a module, what checking it reads beyond its text: whether a type of the same name is among the
+ declarations around it (which gives the module the Module suffix), and for a module header the type names of
+ its body (which its declarations, and the modules among them, are checked with). Empty for other declarations.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.ParsedDeclaration.Depth">
+<summary>
+ How many nested modules the declaration is in, below the file&apos;s scope
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.ParsedDeclaration.IsUnchangedFrom(FSharp.Compiler.Declarations.ParsedDeclaration)">
+<summary>
+ Whether checking this declaration reads the same syntax as checking the other: same Text and HeaderInputs.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.ParsedDeclaration">
+<summary>
+ A top-level declaration of an implementation file, or a declaration of a non-recursive nested module, or the
+ header of such a module (its attributes and name, which the module&apos;s declarations are checked inside).
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationContent.Augments">
+<summary>
+ The names, as written, of the types the declaration augments (`type T with ...`; a group `type A with ... and
+ B with ...` augments both), sorted; empty for anything else. Checking an intrinsic augmentation adds its
+ members to T&apos;s entity, which T&apos;s result holds, so T&apos;s declaration and its augmentations re-check together,
+ T first, whenever any of them re-checks: re-checking T gives a new entity, which only the augmentations
+ checked after it extend.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationContent.AffectsAllLater">
+<summary>
+ Every later declaration depends on this one: open, an [&lt;AutoOpen&gt;] module, a module abbreviation,
+ a module-level do, an attribute declaration, a hash directive, or a custom operation whose name is unknown.
+ #nowarn and #warnon are not declarations: lexing turns them into warning scopes by position, and FinishFile
+ filters every declaration&apos;s diagnostics with the scopes of the parse it is given, so they need no dependency.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationContent.HasUnresolvable">
+<summary>
+ Something resolves to a name the syntax does not show, such as the `?` operator: the declaration depends on
+ every earlier declaration
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationContent.FieldOrCaseUses">
+<summary>
+ Record labels and union cases, including names after a dot, which can be record fields
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationContent.MemberUses">
+<summary>
+ Names after a dot and members constructs call implicitly (computation expression builders, enumerators,
+ indexers, trait calls): each may be a member or extension of any type
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationContent.Uses">
+<summary>
+ Names resolved in the environment: unqualified identifiers, every segment of qualified ones, types, attributes
+ (with and without the Attribute suffix) and opened modules. Locally bound names are included.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationContent.Defines">
+<summary>
+ Values, types, union cases, record fields, members, custom operation names and modules, including those
+ inside a nested module or namespace fragment the declaration holds whole
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DeclarationContent">
+<summary>
+ The names a declaration defines and uses, from its syntax. A use can resolve to a definition through any of the
+ lists: Defines holds every kind of name, so a dependency on a name is a dependency on every declaration defining it.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DeclarationRef">
+<summary>
+ A declaration of the project that a typed use resolves to: the declaration with Key in File. Key is None for what a
+ signature file declares, which is checked whole: a use of it depends on that file&apos;s text.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationKey.Ordinal">
+<summary>
+ The number of earlier declarations of the file with the same module path, name and kind
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationKey.ModulePath">
+<summary>
+ The file&apos;s module or namespace, then the nested modules the declaration is in
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DeclarationShift.ShiftingLogger">
+<summary>
+ Passes each diagnostic on with its ranges moved.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.ObjectShift.Value(FSharp.Compiler.Declarations.DeclarationShift.Shifter,System.Object,System.Int32)">
+<summary>
+ The value with its ranges moved; the same object when nothing in it moved.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DeclarationShift.ObjectShift">
+<summary>
+ Moves the ranges a diagnostic&apos;s exception holds, which its message and location are rendered from, by reflection
+ over its fields: ranges and identifiers, other exceptions, and the F# unions, immutable records and tuples of
+ compiler and core types that hold them. Typed-tree, syntax and display types are not entered: what a diagnostic
+ renders of them is moved in place or is another declaration&apos;s, and a copy of a type would hold copies of its
+ inference variables, which the finish&apos;s defaults never solve.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Refused">
+<summary>
+ The first reason the shift cannot be made, if any.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.ValIfOwn(FSharp.Compiler.TypedTree.ValRef)">
+<summary>
+ A value a name resolution refers to: moved when this declaration made it. A class&apos;s `let` value is bound
+ nowhere in its typed contents (its uses read the class&apos;s field), so only its resolutions reach it.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Val(FSharp.Compiler.TypedTree.Val)">
+<summary>
+ A value this declaration made: a module value or member it publishes, or a local value its expressions bind.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Undo">
+<summary>
+ Restores everything it moved in place, latest first.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Typar(FSharp.Compiler.TypedTree.Typar)">
+<summary>
+ A type parameter this declaration declares or inferred, moved in place. One another declaration made (its name
+ is there, or its shift recorded it) is that declaration&apos;s to move, by its own shift or by checking it again,
+ which checks again what depends on it: a shifted row does not keep results of a re-checked one (FileGraph).
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Sink(FSharp.Compiler.TcGlobals.TcGlobals,FSharp.Compiler.NameResolution.TcResultsSinkImpl)">
+<summary>
+ A sink holding what `sink` holds, at the moved ranges.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Scope(FSharp.Compiler.Text.Range)">
+<summary>
+ The scope of an environment or an open the declaration&apos;s check notified: it can start after the declaration,
+ where the declarations after it start, and runs to the end of the enclosing module; it is moved when it starts
+ in the declaration&apos;s scope. Only completions and unused-open analysis read these scopes, and the declarations
+ after this one moved with it unless the same text change also moved them by another number of lines.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Save(Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit})">
+<summary>
+ Records how to restore a value it is about to write in place.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Release">
+<summary>
+ Drops what the shift built up, once its result is made.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Owns(System.Object,System.Boolean)">
+<summary>
+ Whether the declaration made `o`: the record of an earlier shift, or for an item no shift has moved yet,
+ `inside` (its range, as its check left it, is inside the declaration).
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Own(FSharp.Compiler.Text.Range)">
+<summary>
+ A range of the declaration&apos;s own syntax: moved, or the shift refused when it is elsewhere in the file.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Move(FSharp.Compiler.Text.Range)">
+<summary>
+ The range `delta` lines lower, keeping its columns, height and flags.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.IdentOwn(FSharp.Compiler.Syntax.Ident)">
+<summary>
+ An identifier of the declaration&apos;s own syntax or items, as Own.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.First(System.Object)">
+<summary>
+ Whether `o` has not been moved yet, marking it moved.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Expr(FSharp.Compiler.TypedTree.Expr)">
+<summary>
+ The expression with every range moved: a new tree, sharing what it shared.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.EntityWith(FSharp.Compiler.TypedTree.Entity,System.Boolean)">
+<summary>
+ An entity this declaration made, with what it holds: its type parameters, cases, fields, members, and for a
+ module held whole (`withContents`) the values and entities in it. A module header holds only the module: its
+ declarations hold the rest.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Create(System.Int32,FSharp.Compiler.Text.Range,FSharp.Compiler.Text.Position,System.Int32)">
+<summary>
+ A shifter for what a shifted result&apos;s deferred checks report at the finish: what it needs is copied, so the
+ closures keep no shifter, and no chain of shifters, alive.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Claim(System.Object)">
+<summary>
+ Records that the declaration made `o`; false when another declaration&apos;s shift recorded it.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.Attrib(FSharp.Compiler.TypedTree.Attrib)">
+<summary>
+ An attribute of an item the declaration made: in the declaration, or in another file (a signature&apos;s)
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.ArgReprInfoWith(FSharp.Compiler.TypedTree.ArgReprInfo,System.Boolean)">
+<summary>
+ An argument info a name resolution holds (a named argument&apos;s): another declaration&apos;s when that one&apos;s value
+ holds it, which is decided as for type parameters.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.Shifter.ArgReprInfo(FSharp.Compiler.TypedTree.ArgReprInfo)">
+<summary>
+ The argument info of a value this declaration made.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DeclarationShift.Shifter">
+<summary>
+ Moves every range of one declaration&apos;s syntax by `delta` lines. A range belongs to the declaration when it is in
+ its file and starts inside its old range: a scope that starts there and runs to the end of the module is moved
+ whole, as every line after the declaration moved with it.
+
+ What the declaration&apos;s check made (its values, entities, type parameters, local values) is moved in place, once
+ each. What it only refers to (another declaration&apos;s values, types and type parameters) is left: that declaration
+ is moved by its own shift, or did not move. A range of the declaration&apos;s own syntax, or of an item it made, that
+ is in the file but outside the declaration cannot be told apart from another declaration&apos;s, so the shift is
+ refused (Refused): the declaration is checked again. A few ranges no diagnostic reads are neither moved nor refused
+ (XML docs, measures in types, anonymous record field idents, names in captured environments).
+
+ Which items a declaration made is decided by identity, not by where they are now: the first shift of a check&apos;s
+ result records each item it moves under the check&apos;s key (`owner`, its ShareKey), and every later shift asks that
+ record first. Only an item no shift has moved yet is decided by position, against ranges as its check left them.
+ A position alone is not enough: an earlier declaration&apos;s item moved by its own shift in the same edit can land
+ inside the next declaration&apos;s old range.
+
+ The writes in place happen under the file&apos;s FileStart lock and check lock only. Later files&apos; checks and lazily
+ built results read the same values, entities and type parameters on other threads without those locks, so such a
+ reader can see some of a declaration&apos;s items moved and others not yet (or a range written while it reads it); it
+ sees them all moved once the shift has returned. Nothing a check computes depends on these ranges.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.currentItems(FSharp.Compiler.NameResolution.CapturedNameResolution)">
+<summary>
+ A name resolution with what it copied from another declaration&apos;s item as that item is now: a named argument&apos;s
+ parameter (see calleeName), and an active pattern case&apos;s tags, which the value&apos;s range gives.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.calleeName(Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.NameResolution.ArgumentContainer},System.String)">
+<summary>
+ The parameter of the file&apos;s method `container` names `name`, as it is now: a named argument&apos;s resolution copies
+ the parameter&apos;s identifier, which a shift of the method&apos;s declaration moves.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.FinishMisses">
+<summary>
+ How many such checks have run in the process. For tests.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationShift.CountFinishMiss">
+<summary>
+ Counts a check the finish ran for a shifted result that reported at a range of the file outside the declaration.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DeclarationShift">
+<summary>
+ Moving what a declaration&apos;s check left by a number of lines, for a declaration whose text is unchanged but which
+ starts on another line (W1, DeclarationChecker.Shift).
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.SymbolKeys.definedIn(FSharp.Compiler.Symbols.SymbolEnv,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ Everything a signature file defines, as symbols
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.SymbolKeys.locationOf(System.String,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Symbols.FSharpSymbol})">
+<summary>
+ The location the definitions of one key answer: a property&apos;s getter&apos;s, as FCS&apos;s location does for a property, or
+ its setter&apos;s for the token of the setter. Two definitions at other locations answer nothing: only a file that
+ doesn&apos;t compile has them, and nothing current says which of them is meant.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.SymbolKeys.conformsTo(System.String,FSharp.Compiler.Symbols.FSharpSymbol)">
+<summary>
+ Whether a signature&apos;s definition can be what an implementation of `key` conformed to
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.SymbolKeys.withoutTypes(System.String)">
+<summary>
+ A member&apos;s key without what a signature can state differently from an implementation it conforms to, which can be
+ more generic: its types, keeping how many arguments it has. A value&apos;s key has none.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.SymbolKeys.defines(System.String,FSharp.Compiler.Symbols.FSharpSymbol)">
+<summary>
+ Whether a definition&apos;s key is what `key` asks for: a property&apos;s accessors are one definition
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.SymbolKeys.typesText(FSharp.Compiler.Symbols.SymbolEnv,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.Typar},Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.TType})">
+<summary>
+ Types with abbreviations stripped and type variables numbered, as a signature may spell either differently from
+ its implementation. The value&apos;s own variables are numbered in their order first, so a class&apos;s `&apos;a` and `&apos;b` stay
+ apart in `M(x: &apos;a)` and `M(x: &apos;b)`. What this doesn&apos;t know prints the same `_`: two overloads it can&apos;t tell apart
+ get one key, and a lookup that finds two definitions answers nothing.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.SymbolKeys">
+<summary>
+ Text keys for symbols that hold across copies: a key reads names and types, never stamps, ranges or which object.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationCheck.Level.Frame">
+<summary>
+ None for the file&apos;s scope
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.DeclarationCheck.Level">
+<summary>
+ A module or namespace being built from results at finish.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.failedFileSignature(System.String,Microsoft.FSharp.Collections.FSharpMap{System.String,Microsoft.FSharp.Collections.FSharpMap{System.String,FSharp.Compiler.Syntax.QualifiedNameOfFile}})">
+<summary>
+ What CheckOneInput&apos;s PartialResultOnError gives later files: the checker state as it was before the file.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.typedUsesOf(Microsoft.FSharp.Collections.FSharpMap{System.Int64,FSharp.Compiler.Declarations.DeclarationRef},FSharp.Compiler.Declarations.DeclarationRef,FSharp.Compiler.TypedTree.ModuleOrNamespaceType,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.ModuleOrNamespaceContents},Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.NameResolution.TcResultsSinkImpl})">
+<summary>
+ The declarations other than `self` that define what the declaration&apos;s checked contents, the types of what it
+ publishes and what its sink resolved refer to, closed over the types each type of the project is made of.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.structureOf(FSharp.Compiler.TypedTree.Entity)">
+<summary>
+ The types a type is made of, which its equality, comparison and other inferred properties come from.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.copiedDefinitions(Microsoft.FSharp.Collections.FSharpMap{System.Int64,FSharp.Compiler.Declarations.DeclarationRef},FSharp.Compiler.TypedTree.ModuleOrNamespaceType,FSharp.Compiler.TypedTree.ModuleOrNamespaceType,Microsoft.FSharp.Collections.FSharpMap{System.Int64,FSharp.Compiler.Declarations.DeclarationRef})">
+<summary>
+ The definitions of a file&apos;s inferred signature, a copy of the file&apos;s contents with new stamps
+ (copyModuleOrNamespaceType keeps every entity and value, in order): each copied entity and value is matched to
+ the original at the same position. A copy of another shape would lose definitions, so it raises.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.signatureDefinitions(System.String,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ What a signature file declares: its declarations are not checked one at a time, so the file stands for them.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.keepingModuleTypes``1(Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.Entity},Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,``0})">
+<summary>
+ Runs `replay`, which may leave modules, and puts back the types it gave them: leaving a module gives it its contents
+ so far, which only a finish may publish.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.inOrder(FSharp.Compiler.NameResolution.TcResultsSinkImpl,FSharp.Compiler.Declarations.DeclarationResult[],FSharp.Compiler.NameResolution.TcResultsSinkImpl[])">
+<summary>
+ The sinks of a file&apos;s check as a full check reports to them: leaving a module, then the next declaration.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.exitSinks(FSharp.Compiler.TcGlobals.TcGlobals,FSharp.Compiler.Declarations.DeclarationResult[])">
+<summary>
+ A sink for what leaving modules reports before each of `results`, and last for after them all. One shared, empty,
+ where no module ends: a finish makes these for every declaration.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.asOfDeclaration``1(FSharp.Compiler.Declarations.FileStart,Microsoft.FSharp.Collections.FSharpMap{System.Int64,FSharp.Compiler.Declarations.DeclarationRef},Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,``0})">
+<summary>
+ Runs `replay` with each augmented type holding only the members of the declarations in `definitions`, so a
+ replay of a declaration reads the type as that declaration&apos;s check did: the check of an earlier declaration
+ never saw what a later one added, and what it read decided what entered its environment (C#-style extension
+ members, `open type`). The members go back before the FileStart&apos;s lock is released.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.recordAugmentations(FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ Records the members `delta` gave types it does not define, which an augmentation adds to the type in place.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.addDefinitions(Microsoft.FSharp.Collections.FSharpMap{System.Int64,FSharp.Compiler.Declarations.DeclarationRef},FSharp.Compiler.Declarations.DeclarationRef,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ Records the declaration as the definition of what its delta publishes.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.replayReferences(System.String,FSharp.Compiler.Declarations.DeclarationResult[])">
+<summary>
+ Marks referenced exactly the module values of the results that the results&apos; checks referenced (ruling R15).
+ A check marks the values it uses, and a later check can mark an earlier result&apos;s value, or a value of an earlier
+ version of a declaration that the current result no longer holds: so every flag is cleared, then each recorded
+ reference is found by its declaration&apos;s key, its module&apos;s path and its name in the current results. Both are
+ recorded in the active mutation log, which the next finish or check undoes.
+
+ The flag only means something for a module value a signature hides, which the unused-value warning (FS1182)
+ reads: references from later files are not replayed, so after a finish a public value used only by later files
+ reads as unreferenced, as FSharpMemberOrFunctionOrValue shows it. No diagnostic depends on that.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.modulePathOf(FSharp.Compiler.TypedTree.Val)">
+<summary>
+ The compilation path and name of the module a module value is in: a declaration holding modules whole can hold
+ values of the same name in several of them. The names are the same in every check of the declaration.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.moduleValuesOf(FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ The module values in a module type, including those inside its modules.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.stampsOf(FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ The stamps of every entity and value in a module type, including those inside its modules.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.leavesUnsolved(FSharp.Compiler.SourceCodeServices.CompilerState,FSharp.Compiler.TypedTreeOps.MemberRepresentation.DisplayEnv,FSharp.Compiler.TypedTree.ModuleOrNamespaceType,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.ModuleOrNamespaceContents},Microsoft.FSharp.Collections.FSharpList{Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit}},Microsoft.FSharp.Collections.FSharpList{System.Tuple{System.AttributeTargets,FSharp.Compiler.TypedTree.Attrib}})">
+<summary>
+ Whether what a declaration publishes, or anything it checked (every body, not only inline ones), holds an
+ inference variable nothing has solved.
+
+ The variables are taken as the finish&apos;s defaults and SolveInternalUnknowns take theirs, with
+ FindUnsolved.UnsolvedTyparsOfModuleDef over the declaration&apos;s contents and attributes: every lambda parameter
+ and local value included. So whatever those passes could solve in this declaration makes it LeavesUnsolved.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.isOpen(FSharp.Compiler.TypedTree.Typar)">
+<summary>
+ Whether an inference variable a check left is open now: its solution, followed through, or a variable a
+ constraint links it to, is still to be solved.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.openTypars(FSharp.Compiler.CheckBasics.TcEnv,FSharp.Compiler.TypedTree.ModuleOrNamespaceType,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.ModuleOrNamespaceContents},Microsoft.FSharp.Collections.FSharpList{Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit}},Microsoft.FSharp.Collections.FSharpList{System.Tuple{System.AttributeTargets,FSharp.Compiler.TypedTree.Attrib}})">
+<summary>
+ The inference variables `leavesOpenTypes` and `ComputeUngeneralizableTypars` find, as they stand.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.leavesOpenTypes(FSharp.Compiler.TypedTree.ModuleOrNamespaceType,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.ModuleOrNamespaceContents},Microsoft.FSharp.Collections.FSharpList{Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,Microsoft.FSharp.Core.Unit}},Microsoft.FSharp.Collections.FSharpList{System.Tuple{System.AttributeTargets,FSharp.Compiler.TypedTree.Attrib}})">
+<summary>
+ Whether what a declaration publishes, or the body of one of its inline values, holds an inference variable
+ nothing has solved. Such a variable is not always in the environment after it, as a value&apos;s is: a member&apos;s
+ (`member _.M() = 1L + 1`) is solved in place by a later `let t: int64 = T().M()`, and one only in an inline body
+ is solved by the finish&apos;s defaults, which the fingerprint describes.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.anySolvable(Internal.Utilities.Collections.Tagged.Set{FSharp.Compiler.TypedTree.Typar,System.Collections.Generic.IComparer{FSharp.Compiler.TypedTree.Typar}})">
+<summary>
+ Whether any of the type parameters can still be solved. A rigid one, such as the declared &apos;T of
+ `type Box&lt;&apos;T&gt;(v: &apos;T)` that the environment after the type keeps, cannot: unifying it with another type, or
+ constraining it further, is an error, not a solution.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.applyDefaults(FSharp.Compiler.TcGlobals.TcGlobals,Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,FSharp.Compiler.CheckBasics.TcFileState},FSharp.Compiler.TypedTree.ModuleOrNamespaceContents,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.TypedTree.Attrib},FSharp.Compiler.CheckBasics.TcEnv)">
+<summary>
+ Runs `f` while the declaration holds what FinishFile&apos;s defaults change in it, then undoes that, so the
+ declarations after it are checked as checking the whole file checks them: `defaults` (its contents and
+ attributes, for a declaration that left inference variables unsolved but depends on no later declaration) with
+ the file-end defaults solving them. No other declaration reaches them, as in the arguments of an attribute
+ (`typedefof&lt;Proxy&lt;_&gt;&gt;`), and FinishFile solves them the same way when its earlier defaults succeed. A fingerprint
+ taken in `f` describes what FinishFile leaves; the declarations after it see the variables unsolved, so the
+ cutoff for them also has a fingerprint taken outside `f` (finishedFingerprint keeps both). The diagnostics are
+ discarded: FinishFile reports them.
+ What the finish does to a declaration&apos;s unsolved variables. What it reports, and an error it raises, are dropped.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.finishedFingerprint(Microsoft.FSharp.Core.FSharpValueOption{System.String},System.String)">
+<summary>
+ The fingerprint of a declaration, from the fingerprint of what the declarations after it see and that of what
+ FinishFile leaves (see whileFinished): it changes when either does. One that is not describable stands for both.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.conformFile(FSharp.Compiler.SourceCodeServices.CompilerState,FSharp.Compiler.TypedTree.CcuThunk,FSharp.Compiler.Syntax.QualifiedNameOfFile,FSharp.Compiler.TypedTree.ModuleOrNamespaceType,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ Checks the file&apos;s implementation against its signature file as FinishFile&apos;s conformance check does, recording
+ how to undo what it writes into the implementation&apos;s items in a new log, which it returns. The diagnostics are
+ discarded: FinishFile reported them. For the readers of a finish that need the implementation as conformed:
+ FinishFile undoes its own conformance check before it takes the final fingerprints.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.slotsAtCheck(FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ The slots each member of a contribution implements, and whether it is implemented, as its check left them.
+
+ Closing the inference scope completes them (FinalTypeDefinitionChecksAtEndOfInferenceScope): a slot the check
+ recorded by name and declaring type only gets its parameters and return type, and those of a generated
+ comparison member are taken from the interface&apos;s own metadata; a slot no member was matched to at the check is
+ recorded; an abstract member with a default is marked implemented. The declarations after this one are checked
+ before that, so they see these. A fingerprint taken at the finish describes these too: the finish computes the
+ completed slots from the member (its name, type, flags, which the fingerprint describes), the interfaces and base
+ type of its type (described with it) and the slots those declare, which come from referenced assemblies, earlier
+ files (whose signatures are compared whole) or declarations whose own fingerprints describe them. An augmentation
+ of the type later in the file can add members and interfaces, and it leads a segment with the type.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.inlineBodies(FSharp.Compiler.TypedTree.ModuleOrNamespaceContents)">
+<summary>
+ The bindings of inline values in a declaration&apos;s typed tree, in order.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.mergeForClassification(Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.NameResolution.TcResultsSinkImpl})">
+<summary>
+ Only what GetSemanticClassification reads of several sinks, in order: shifted name resolutions, related symbol
+ uses, and format specifier locations.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.mergeSinks(FSharp.Compiler.TcGlobals.TcGlobals,FSharp.Compiler.Declarations.ScopesNow,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.NameResolution.TcResultsSinkImpl})">
+<summary>
+ The results of several sinks as one sink&apos;s, in order.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.scopesNow(FSharp.Compiler.NameResolution.TcResultsSinkImpl,FSharp.Compiler.Text.Position,System.Tuple{FSharp.Compiler.NameResolution.TcResultsSinkImpl,FSharp.Compiler.Text.Range,FSharp.Compiler.Text.Range}[],FSharp.Compiler.CodeAnalysis.FSharpParseFileResults,Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,System.Tuple{FSharp.Compiler.Text.Range,FSharp.Compiler.Text.Range}[]})">
+<summary>
+ What a kept result&apos;s scope ranges are for the current text. A declaration&apos;s scope reaches the end of its module
+ or file, and a declaration added since is outside the scope its check captured.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.fileEndOf(FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ The end of a file&apos;s last fragment.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.exitModulesInto(FSharp.Compiler.NameResolution.TcResultsSinkImpl,FSharp.Compiler.SourceCodeServices.CompilerState,FSharp.Compiler.Declarations.FileStart,FSharp.Compiler.Declarations.DeclEnv,System.Int32)">
+<summary>
+ The environment after leaving nested modules until the environment is in only `depth` of them, as the first
+ declaration after a module is checked in. FinishFile finishes the modules again and reports what that finds,
+ so what this reports is dropped. It gives each module its contents so far as its type, as FinishFile does.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.newCheckerState(FSharp.Compiler.SourceCodeServices.CompilerState,FSharp.Compiler.ParseAndCheckInputs.TcState,Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.TypedTree.ModuleOrNamespaceType},FSharp.Compiler.Syntax.ParsedImplFileInput,FSharp.Compiler.NameResolution.TcResultsSinkImpl)">
+<summary>
+ A checker state of its own (solver, caches, sink), with a new initial environment and accumulator for the file.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.usesOf(Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.GraphChecking.FileContentEntry})">
+<summary>
+ The uses in the entries of a declaration&apos;s syntax.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.affectsAllLater(FSharp.Compiler.Syntax.SynModuleDecl)">
+<summary>
+ Whether every later declaration depends on this one. For a module or fragment checked whole, that holds when
+ anything in it would, except an open, whose scope ends with the module.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.typeNamesIn(Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Syntax.SynModuleDecl})">
+<summary>
+ The names of the types among declarations, as TypeNamesInNonMutRecDecls collects them for module suffixes.
+ It also counts types whose type parameters fail that function&apos;s early measure check, so it can only hold more.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.assemble(FSharp.Compiler.CheckBasics.TcFileState,FSharp.Compiler.TypedTree.ModuleOrNamespaceType,FSharp.Compiler.CheckBasics.TcEnv,FSharp.Compiler.Declarations.DeclarationResult[],FSharp.Compiler.NameResolution.TcResultsSinkImpl[])">
+<summary>
+ Builds the scope&apos;s contents, checked declarations and environment at its end from the results in order,
+ finishing each nested module after its declarations, as checking the file whole does.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.mergeDelta(FSharp.Compiler.TypedTree.ModuleOrNamespaceType,FSharp.Compiler.TypedTree.ModuleOrNamespaceType,System.Boolean)">
+<summary>
+ Merges a declaration&apos;s delta onto what its module or namespace held before it, as publishing it did: a
+ namespace fragment combines its namespaces with the file&apos;s, and anything else adds its values and entities.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.combinesIntoFile(FSharp.Compiler.Syntax.SynModuleDecl)">
+<summary>
+ Whether a declaration publishes into the file&apos;s contents by combining: a fragment in a namespace does, at its
+ end, and only reads accumulators of its own before that. A fragment with no namespace (namespace global, or the
+ module of a file) publishes into the file&apos;s accumulator directly, as declarations in a module do.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.contribution(FSharp.Compiler.TypedTree.ModuleOrNamespaceType,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ What a declaration adds to the module type it is published into, as the values and entities that are new.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.buildCheckResults(FSharp.Compiler.Declarations.ProjectChecks,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Declarations.FileSignature},Microsoft.FSharp.Core.FSharpOption{System.Tuple{Microsoft.FSharp.Collections.FSharpMap{System.String,Microsoft.FSharp.Collections.FSharpMap{System.String,FSharp.Compiler.Syntax.QualifiedNameOfFile}},System.Collections.Generic.HashSet{System.String}}},FSharp.Compiler.CodeAnalysis.FSharpParseFileResults,FSharp.Compiler.Diagnostics.FSharpDiagnostic[])">
+<summary>
+ The check results of a file CheckFile checked without a sink: it is checked again, with one, in the same
+ setup. Like CheckFile, the build refuses (refuseUnlessCurrentDirectives) before and after the check. Its
+ diagnostics are those of the first check, already rendered; this check&apos;s are dropped.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.checkImplFile(FSharp.Compiler.SourceCodeServices.CompilerState,FSharp.Compiler.ParseAndCheckInputs.TcState,Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.TypedTree.ModuleOrNamespaceType},FSharp.Compiler.Syntax.ParsedImplFileInput,FSharp.Compiler.CodeAnalysis.FSharpParseFileResults,FSharp.Compiler.DiagnosticsLogger.DiagnosticsLogger,FSharp.Compiler.NameResolution.TcResultsSink)">
+<summary>
+ CheckOneImplFile on an implementation file set up by implFileState and enterImplFile, recovering from an error as
+ CheckOneInput does, under the ambient logger.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.compiledNamesOf(FSharp.Compiler.SourceCodeServices.CompilerState,FSharp.Compiler.NameResolution.TcResolutions,Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.TypedTree.CheckedImplFile})">
+<summary>
+ Gives every value the resolutions name, and every value the checked file binds, its compiled name now, under the
+ file&apos;s check lock: a compiled name some values get is generated on first read, from the file&apos;s counters, which
+ a check of the file resets. Queries on the results, the implementation file&apos;s included, then read given names.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.leavingSignatureRanges``1(FSharp.Compiler.Declarations.ProjectChecks,FSharp.Compiler.CodeAnalysis.FSharpParseFileResults,Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.TypedTree.ModuleOrNamespaceType},Microsoft.FSharp.Core.FSharpFunc{Microsoft.FSharp.Core.Unit,``0})">
+<summary>
+ Runs a check of an implementation file whose signature conformance would write the other ranges of its
+ signature file&apos;s items (rootSigOpt): the implementation&apos;s range on each, which go to implementation reads in
+ every file set up from the signature. Only a check of the file&apos;s latest parse writes them; one of an older
+ text leaves them, so they are the latest text&apos;s once it has been checked, whatever other checks of the file
+ run and in whatever order. Run under the file&apos;s check lock.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.sameWarnOptions(FSharp.Compiler.Diagnostics.FSharpDiagnosticOptions,FSharp.Compiler.Diagnostics.FSharpDiagnosticOptions)">
+<summary>
+ Whether diagnostics filtered and rendered with one parse&apos;s options are those another parse&apos;s give: the same
+ warning options and #nowarn scopes.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.refuseUnlessCurrentDirectives(FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ Raises SupersededLineDirectivesException unless the process&apos;s #line directives of the file are still the parse&apos;s. A
+ check reads them, and rendering a diagnostic applies them: a newer parse of another text of the file replaces
+ them, and that parse&apos;s are wrong for this one.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationCheck.lineDirectives">
+<summary>
+ The #line directives of each parse, read right after it, under the file&apos;s parse lock.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.currentLineDirectives(System.String)">
+<summary>
+ The #line directives the process holds for a file: those of its latest parse anywhere in the process. Checking
+ reads them, and so do the results it builds.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.enterImplFile(FSharp.Compiler.SourceCodeServices.CompilerState,FSharp.Compiler.ParseAndCheckInputs.TcState,FSharp.Compiler.Syntax.ParsedInput,FSharp.Compiler.Syntax.ParsedImplFileInput)">
+<summary>
+ What CheckOneInput does before checking an implementation file, reporting to the ambient logger: the file&apos;s
+ signature, if any.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.implFileState(FSharp.Compiler.Declarations.ProjectChecks,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Declarations.FileSignature},Microsoft.FSharp.Core.FSharpOption{System.Tuple{Microsoft.FSharp.Collections.FSharpMap{System.String,Microsoft.FSharp.Collections.FSharpMap{System.String,FSharp.Compiler.Syntax.QualifiedNameOfFile}},System.Collections.Generic.HashSet{System.String}}},FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ The checker state after `before` and the implementation file to check in it, as BeginFile and CheckFile set
+ them up.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.stateBefore(FSharp.Compiler.Declarations.ProjectChecks,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Declarations.FileSignature},Microsoft.FSharp.Core.FSharpOption{System.Collections.Generic.HashSet{System.String}},System.String)">
+<summary>
+ The checker state after `before`, for checking `fileName`. A signature file in `before` whose implementation
+ file comes before `fileName` but is not in `before` is also added to the implementation environment, as graph
+ mode&apos;s ArtificialImplFile node adds it, at the implementation file&apos;s place in file order. So a file depending
+ on a signature file need not wait for the implementation file&apos;s check, and it still sees what a check of every
+ earlier file would. Only for the pairs `matched` holds (FileDependencies keeps the implementation file on the
+ lists of the others); a signature file whose implementation comes later is not added either: such a check
+ would not see it.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.implFingerprint(Microsoft.FSharp.Core.FSharpOption{FSharp.Compiler.TypedTree.ModuleOrNamespaceType},FSharp.Compiler.TypedTree.ModuleOrNamespaceType,FSharp.Compiler.CheckDeclarations.TopAttribs)">
+<summary>
+ An implementation file&apos;s: its signature file&apos;s when it has one, as CheckSignatureFile gives it.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.signatureFingerprint(FSharp.Compiler.TypedTree.ModuleOrNamespaceType,FSharp.Compiler.CheckDeclarations.TopAttribs)">
+<summary>
+ The file-level fingerprint of what later files see of a file.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.checkBefore(FSharp.Compiler.Declarations.ProjectContext,Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.Declarations.FileSignature},FSharp.Compiler.CodeAnalysis.FSharpParseFileResults)">
+<summary>
+ Raises unless `before` is a sound setup for the file: earlier files of the project in file order, either every
+ one of them, or at least those the latest FileDependencies found the file depends on. That list is used only
+ while it is current: it was computed from this parse of the file, and from the latest parse of each earlier
+ file, whose contents decide what the file depends on.
+
+ For a setup from part of the earlier files, gives the module-name dictionary the file is deduplicated against,
+ as checking every earlier file gives it: the files in `before` alone would miss the names of the others.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.declaredNames(FSharp.Compiler.Syntax.ParsedInput)">
+<summary>
+ The fully qualified names of the entities a file declares where another file can declare the same name (ruling
+ R19), and the namespaces it puts them in: its top-level modules, and the modules, types, exceptions and module
+ abbreviations it declares directly in a namespace. Adding a file to the checker state combines these with every
+ earlier file&apos;s (CombineCcuContentFragments), which reports two modules or types of one name (FS0037, FS0248,
+ FS0249), and a module with a namespace&apos;s name (FS0247), whether or not either file uses the other. Types of
+ one name and different arity can coexist; they share an entry here, which only adds edges.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationCheck.warnOptions">
+<summary>
+ Each parse&apos;s copy of the project&apos;s diagnostic options, holding the #nowarn scopes that parse recorded.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.refiltered(FSharp.Compiler.Diagnostics.FSharpDiagnosticOptions,FSharp.Compiler.DiagnosticsLogger.PhasedDiagnostic[])">
+<summary>
+ Diagnostics as reported, filtered by these options (a parse&apos;s copy, with its #nowarn scopes), not yet
+ rendered: their text shows the types as they are when diagnosticsWith renders them.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.projectDiagnostics(FSharp.Compiler.Declarations.ProjectContext,FSharp.Compiler.Diagnostics.FSharpDiagnostic[])">
+<summary>
+ The diagnostics in the project&apos;s source files, as a full check&apos;s ErrorsByFile keeps them (ruling R18). Rendering
+ keeps a diagnostic by the file of its range as reported, then applies #line directives to it: one in generated
+ code mapped to its source, such as pars.fs to pars.fsy, would otherwise be reported in that other file.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.newLoggersWith(FSharp.Compiler.Diagnostics.FSharpDiagnosticOptions)">
+<summary>
+ Loggers filtering by these options, whose #nowarn scopes may be a parse&apos;s copy.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.fragmentsHoldAugmentation(FSharp.Compiler.Syntax.ParsedImplFileInput)">
+<summary>
+ Whether the file is several fragments with an augmentation anywhere inside them. Such a file is checked whole, as
+ `module rec` is: a fragment is one row, so a type and its augmentation in different fragments are never tied,
+ and one fragment holding both is replayed with the type already augmented.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.DeclarationCheck.splitsFragment(FSharp.Compiler.Syntax.ParsedImplFileInput)">
+<summary>
+ Whether the declarations of the file are those of its only fragment; otherwise they are the fragments,
+ and recursive ones are one declaration.
+</summary>
+</member>
+<member name="P:FSharp.Compiler.Declarations.DeclarationCheck.sources">
+<summary>
+ The source each parse was made from, for hashing a declaration&apos;s text.
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.SignatureScope.typarNames(FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ The type parameters of every value, in the order the signature holds them
+</summary>
+</member>
+<member name="M:FSharp.Compiler.Declarations.SignatureScope.outOfScope(System.String,FSharp.Compiler.TypedTree.ModuleOrNamespaceType)">
+<summary>
+ A rigid type variable used outside the binder that scopes it, and an entity of the file that is not the
+ signature&apos;s own, each as a line. An inference variable error recovery left free is not one.
+</summary>
+</member>
+<member name="T:FSharp.Compiler.Declarations.SignatureScope">
+<summary>
+ What no print of a signature shows: whether its types link to its own binders and entities.
 </summary>
 </member>
 <member name="P:FSharp.Compiler.CodeAnalysis.ILegacyReferenceResolver.DotNetFrameworkReferenceAssembliesRootDirectory">
@@ -47003,6 +49053,14 @@ Get the signature for the value&apos;s XML documentation
 <summary>
  Get the textual usages that resolved to the given symbol throughout the file
 </summary>
+</member>
+<member name="M:FSharp.Compiler.CodeAnalysis.FSharpCheckFileResults.GetToolTipParts(System.Int32,System.Int32,System.String,Microsoft.FSharp.Collections.FSharpList{System.String},System.Int32,Microsoft.FSharp.Core.FSharpOption{System.Int32})">
+ <summary>
+ GetToolTip's tooltip in two parts: the tooltip without the documentation of each element whose documentation's
+ source is known, and, for each element of its groups in order, that source. The source names the declarations
+ the documentation is read from, so it can be made from newer comments than the check's.
+ </summary>
+ <remarks>An element whose source is None keeps its documentation, as does any element past the list's end.</remarks>
 </member>
 <member name="M:FSharp.Compiler.CodeAnalysis.FSharpCheckFileResults.GetToolTip(System.Int32,System.Int32,System.String,Microsoft.FSharp.Collections.FSharpList{System.String},System.Int32,Microsoft.FSharp.Core.FSharpOption{System.Int32})">
  <summary>Compute a formatted tooltip for the given location</summary>
@@ -47832,7 +49890,7 @@ Get the signature for the value&apos;s XML documentation
  Diagnostics handler for parsing &amp; type checking while processing a single file
 </summary>
 </member>
-<member name="M:FSharp.Compiler.CodeAnalysis.ProjectSnapshot.FSharpProjectSnapshot.Replace(Microsoft.FSharp.Collections.FSharpList{FSharp.Compiler.CodeAnalysis.ProjectSnapshot.FSharpFileSnapshot})">
+<member name="M:FSharp.Compiler.CodeAnalysis.ProjectSnapshot.FSharpProjectSnapshot.Replace(FSharp.Compiler.CodeAnalysis.ProjectSnapshot.FSharpFileSnapshot[])">
 <summary>
  Create a new snapshot with given source files replacing files in this snapshot with the same name. Other files remain unchanged.
 </summary>
@@ -47941,12 +49999,12 @@ Get the signature for the value&apos;s XML documentation
  Create a new snapshot with source files only up to the given index (inclusive)
 </summary>
 </member>
-<member name="M:FSharp.Compiler.CodeAnalysis.ProjectSnapshot.ProjectSnapshotBase`1.Replace(Microsoft.FSharp.Collections.FSharpList{`0})">
+<member name="M:FSharp.Compiler.CodeAnalysis.ProjectSnapshot.ProjectSnapshotBase`1.Replace(`0[])">
 <summary>
  Create a new snapshot with given source files replacing files in this snapshot with the same name. Other files remain unchanged.
 </summary>
 </member>
-<member name="M:FSharp.Compiler.CodeAnalysis.ProjectSnapshot.ProjectSnapshotBase`1.OnlyWith(Microsoft.FSharp.Collections.FSharpSet{System.Int32})">
+<member name="M:FSharp.Compiler.CodeAnalysis.ProjectSnapshot.ProjectSnapshotBase`1.OnlyWith(System.Collections.Generic.IEnumerable{System.Int32})">
 <summary>
  Create a new snapshot with only source files at the given indexes
 </summary>

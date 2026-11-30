@@ -481,6 +481,7 @@ and compare (com: ICompiler) ctx r (left: Expr) (right: Expr) =
 
         Helper.LibCall(com, "Util", "compareNullable", t, [ left; right; fn ], ?loc = r)
     | Boolean -> Helper.LibCall(com, "Util", "compareBool", t, [ left; right ], ?loc = r)
+    | Number(DartDouble, _) -> Helper.LibCall(com, "Util", "compareDouble", t, [ left; right ], ?loc = r)
     | Any
     | GenericParam _ -> Helper.LibCall(com, "Util", "compareDynamic", t, [ left; right ], ?loc = r)
     | _ -> Helper.InstanceCall(left, "compareTo", t, [ right ], ?loc = r)
@@ -1022,6 +1023,8 @@ let operators (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr o
             | Number(Decimal, _) -> "Range", "rangeDecimal", addStep args
             | Number(BigInt, _) -> "Range", "rangeBigInt", addStep args
             | Number(DartInt, _) -> "Range", "rangeInt", addStep args
+            | Number(Float32, _) -> "Range", "rangeSingle", addStep args
+            | Number(Float64, _) -> "Range", "rangeFloat", addStep args
             | _ -> "Range", "rangeDouble", addStep args
 
         Helper.LibCall(com, modul, meth, t, args, i.SignatureArgTypes, ?loc = r) |> Some
@@ -1180,8 +1183,8 @@ let operators (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr o
         Helper.LibCall(com, "Types", "divRem", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
     // Numbers
-    | ("Infinity" | "InfinitySingle"), _ -> Helper.GlobalIdent("Number", "POSITIVE_INFINITY", t, ?loc = r) |> Some
-    | ("NaN" | "NaNSingle"), _ -> Helper.GlobalIdent("Number", "NaN", t, ?loc = r) |> Some
+    | ("Infinity" | "InfinitySingle"), _ -> makeFloatConst System.Double.PositiveInfinity |> Some
+    | ("NaN" | "NaNSingle"), _ -> makeFloatConst System.Double.NaN |> Some
     | "Fst", [ tup ] -> Get(tup, TupleIndex 0, t, r) |> Some
     | "Snd", [ tup ] -> Get(tup, TupleIndex 1, t, r) |> Some
     // Reference
@@ -2511,10 +2514,14 @@ let intrinsicFunctions (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisAr
     // reference: https://msdn.microsoft.com/visualfsharpdocs/conceptual/operatorintrinsics.rangedouble-function-%5bfsharp%5d
     // Type: RangeDouble: float -> float -> float -> float seq
     // Usage: RangeDouble start step stop
-    | ("RangeSByte" | "RangeByte" | "RangeInt16" | "RangeUInt16" | "RangeInt32" | "RangeUInt32" | "RangeSingle" | "RangeDouble"),
-      None,
-      args ->
+    | ("RangeSByte" | "RangeByte" | "RangeInt16" | "RangeUInt16" | "RangeInt32" | "RangeUInt32"), None, args ->
         Helper.LibCall(com, "Range", "rangeDouble", t, args, i.SignatureArgTypes, genArgs = i.GenericArgs, ?loc = r)
+        |> Some
+    | "RangeSingle", None, args ->
+        Helper.LibCall(com, "Range", "rangeSingle", t, args, i.SignatureArgTypes, genArgs = i.GenericArgs, ?loc = r)
+        |> Some
+    | "RangeDouble", None, args ->
+        Helper.LibCall(com, "Range", "rangeFloat", t, args, i.SignatureArgTypes, genArgs = i.GenericArgs, ?loc = r)
         |> Some
     | "RangeInt64", None, args ->
         Helper.LibCall(com, "Range", "rangeInt64", t, args, i.SignatureArgTypes, genArgs = i.GenericArgs, ?loc = r)
@@ -3490,7 +3497,7 @@ let encoding (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr op
 let comparables (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
     match thisArg, i.CompiledName with
     | Some callee, "CompareTo" ->
-        Helper.InstanceCall(callee, "compareTo", t, args, i.SignatureArgTypes, ?loc = r)
+        Helper.LibCall(com, "Util", "compareDynamic", t, callee :: args, ?loc = r)
         |> Some
     | _ -> None
 
@@ -3883,7 +3890,7 @@ let types (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr optio
                         | None -> Value(Null t, r)
                 )
             | "get_FullName" -> getTypeFullName false exprType |> returnString r
-            | "get_Namespace" -> getTypeFullName false exprType |> splitFullName |> fst |> returnString r
+            | "get_Namespace" -> getTypeNamespace exprType |> returnString r
             | "get_IsArray" ->
                 match exprType with
                 | Array _ -> true
@@ -3924,6 +3931,7 @@ let types (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr optio
                         DelegateType(argTypes, returnType)
                     | Tuple(_, isStruct) -> Tuple(newGen, isStruct)
                     | DeclaredType(ent, _) -> DeclaredType(ent, newGen)
+                    | AnonymousRecordType(fieldNames, _, isStruct) -> AnonymousRecordType(fieldNames, newGen, isStruct)
                     | t -> t
 
                 makeTypeInfo exprRange exprType |> Some

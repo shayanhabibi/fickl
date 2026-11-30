@@ -5,6 +5,9 @@ open System
 [<RequireQualifiedAccess>]
 module Atts =
     [<Literal>]
+    let allowNullLiteral = "Microsoft.FSharp.Core.AllowNullLiteralAttribute" // typeof<AllowNullLiteralAttribute>.FullName
+
+    [<Literal>]
     let noEquality = "Microsoft.FSharp.Core.NoEqualityAttribute" // typeof<NoEqualityAttribute>.FullName
 
     [<Literal>]
@@ -456,6 +459,9 @@ module Types =
 
     [<Literal>]
     let ireadonlycollection = "System.Collections.Generic.IReadOnlyCollection`1"
+
+    [<Literal>]
+    let ireadonlylist = "System.Collections.Generic.IReadOnlyList`1"
 
     [<Literal>]
     let ireadonlydictionary = "System.Collections.Generic.IReadOnlyDictionary`2"
@@ -1103,7 +1109,8 @@ module AST =
 
         // Explicit annotations preserve selective inlining and tag injection for existing Fickl unions.
         hasAttribute ent.Attributes
-        || (ent.UnionCases |> List.exists (fun uci -> hasAttribute uci.Attributes))
+        || (ent.UnionCases
+            |> List.exists (fun uci -> hasAttribute (Fickl.AST.UnionCase.attributes uci)))
 
     /// <summary>Returns the interface type selected by InlineInterface, or an error when the case cannot inline.</summary>
     let tryInlinedInterface (com: Compiler) (ent: Entity) (uci: UnionCase) : Result<Type option, string> =
@@ -1114,7 +1121,7 @@ module AST =
                 || att.Entity.FullName = Atts.ficklInlineInterface
             )
 
-        let onCase = hasAtt uci.Attributes
+        let onCase = hasAtt (Fickl.AST.UnionCase.attributes uci)
 
         let isInterface =
             function
@@ -1140,7 +1147,7 @@ module AST =
                 | _ -> None
             )
 
-        tryRepresentation uci.Attributes
+        tryRepresentation (Fickl.AST.UnionCase.attributes uci)
         |> Option.orElseWith (fun () -> tryRepresentation ent.Attributes)
         |> Option.defaultValue 0
 
@@ -1227,6 +1234,28 @@ module AST =
         | Option _ -> true
         | _ -> false
 
+    let canOptionValueBeNull (com: Compiler) (t: Type) =
+        match t with
+        | Nullable _ -> true
+        | DeclaredType(entRef, _) ->
+            match com.TryGetEntity entRef, entRef.Path with
+            | Some ent, _ when ent.IsValueType -> false
+            | Some ent, _ when
+                ent.Attributes
+                |> Seq.exists (fun att -> att.Entity.FullName = Atts.allowNullLiteral)
+                ->
+                true
+            | _ when Compiler.CheckNulls -> false
+            | _, CoreAssemblyName name -> name <> "FSharp.Core" && name <> "Fable.Core"
+            | _ -> false
+        | _ when Compiler.CheckNulls -> false
+        | String
+        | Regex
+        | MetaType
+        | Array _
+        | DelegateType _ -> true
+        | _ -> false
+
     let rec containsFunctionType (t: Type) =
         match t with
         | LambdaType _
@@ -1269,6 +1298,72 @@ module AST =
 
     let makeForLoop range isUp ident start limit body =
         ForLoop(ident, start, limit, body, isUp, range)
+
+    let makeForLoopWithBoundLimit (getUniqueName: string -> string) range isUp ident (start: Expr) (limit: Expr) body =
+        let bindLimit start =
+            let limitIdent = getUniqueName "limit" |> makeTypedIdent limit.Type
+            Let(limitIdent, limit, makeForLoop range isUp ident start (IdentExpr limitIdent) body)
+
+        match start with
+        | Value _ -> bindLimit start
+        | IdentExpr i when not i.IsMutable -> bindLimit start
+        | _ ->
+            let startIdent = getUniqueName "start" |> makeTypedIdent start.Type
+            Let(startIdent, start, bindLimit (IdentExpr startIdent))
+
+    let rec isStableForLoopLimit (limit: Expr) =
+        match limit with
+        | Value(NumberConstant _, _) -> true
+        | IdentExpr ident -> not ident.IsMutable
+        | Get(IdentExpr ident, FieldGet info, _, _) when info.Name = "length" ->
+            match ident.Type with
+            | String
+            | Array(_, (MutableArray | ImmutableArray)) -> not ident.IsMutable
+            | _ -> false
+        | Operation(Unary(_, operand), _, _, _) -> isStableForLoopLimit operand
+        | Operation(Binary(_, left, right), _, _, _) -> isStableForLoopLimit left && isStableForLoopLimit right
+        | _ -> false
+
+    let private isMutableArrayValue (com: Compiler) (expr: Expr) =
+        let isArray =
+            function
+            | Array(_, (MutableArray | ImmutableArray)) -> true
+            | _ -> false
+
+        let isGetterCall (callInfo: CallInfo) =
+            Option.isNone callInfo.ThisArg && List.isEmpty callInfo.Args
+
+        match expr with
+        | IdentExpr ident -> ident.IsMutable && isArray ident.Type
+        | Call(IdentExpr ident, callInfo, _, _) when isGetterCall callInfo -> ident.IsMutable && isArray ident.Type
+        | Call(Import({ Kind = MemberImport memberRef }, _, _), callInfo, typ, _) when
+            isGetterCall callInfo && isArray typ
+            ->
+            match com.TryGetMember(memberRef) with
+            | Some memb -> memb.IsValue && memb.IsMutable
+            | None -> false
+        | _ -> false
+
+    // .NET reads an upward `<mutable array>.Length - 1` bound on every iteration
+    let isReReadForLoopLimitWith (com: Compiler) (isLength: Expr -> Expr option) isUp (limit: Expr) =
+        let limit =
+            match limit with
+            | Operation(Binary(BinaryOrBitwise, wrapped, Value(NumberConstant(NumberValue.Int32 0, _), _)), _, _, _) ->
+                wrapped
+            | _ -> limit
+
+        match limit with
+        | Operation(Binary(BinaryMinus, length, Value(NumberConstant(NumberValue.Int32 1, _), _)), _, _, _) when isUp ->
+            match length with
+            | Get(arr, FieldGet info, _, _) when info.Name = "length" -> isMutableArrayValue com arr
+            | length ->
+                match isLength length with
+                | Some arr -> isMutableArrayValue com arr
+                | None -> false
+        | _ -> false
+
+    let isReReadForLoopLimit (com: Compiler) isUp (limit: Expr) =
+        isReReadForLoopLimitWith com (fun _ -> None) isUp limit
 
     let makeBinOp range typ left right op =
         Operation(Binary(op, left, right), Tags.empty, typ, range)
@@ -1717,6 +1812,30 @@ module AST =
         | Measure _, Measure _ -> true
         | _ -> false
 
+    let getAnonymousRecordName (fieldNames: string array) isStruct =
+        let escape (fieldName: string) =
+            fieldName
+            |> String.collect (fun c ->
+                match c with
+                | '\\'
+                | ','
+                | '<'
+                | '>'
+                | '['
+                | ']'
+                | '`' -> "\\" + string<char> c
+                | c -> string<char> c
+            )
+
+        let prefix =
+            if isStruct then
+                "<>f__ValueAnonymousType"
+            else
+                "<>f__AnonymousType"
+
+        let escapedNames = fieldNames |> Array.map escape |> String.concat ","
+        $"%s{prefix}<%s{escapedNames}>`%d{fieldNames.Length}"
+
     let rec getEntityFullName prettify (entRef: EntityRef) gen =
         let fullname = entRef.FullName
 
@@ -1765,7 +1884,27 @@ module AST =
     and getTypeFullName prettify t =
         match t with
         | Measure fullname -> fullname
-        | AnonymousRecordType _ -> ""
+        | AnonymousRecordType(fieldNames, genArgs, isStruct) ->
+            let genArgs = List.map (getTypeFullName prettify) genArgs
+
+            if prettify then
+                let fields =
+                    List.zip (List.ofArray fieldNames) genArgs
+                    |> List.map (fun (fieldName, fieldType) -> fieldName + ": " + fieldType)
+                    |> String.concat "; "
+
+                (if isStruct then
+                     "struct "
+                 else
+                     "")
+                + "{| "
+                + fields
+                + " |}"
+            else
+                getAnonymousRecordName fieldNames isStruct
+                + "["
+                + String.concat "," genArgs
+                + "]"
         | GenericParam(name = name) -> "'" + name
         | Regex -> Types.regex
         | MetaType -> Types.type_
@@ -1774,6 +1913,7 @@ module AST =
         | Char -> Types.char
         | String -> Types.string
         | Any -> Types.object
+        | Number(kind, NumberInfo.IsMeasure _) when not prettify -> getNumberFullName prettify kind NumberInfo.Empty
         | Number(kind, info) -> getNumberFullName prettify kind info
         | LambdaType(argType, returnType) ->
             let argType = getTypeFullName prettify argType

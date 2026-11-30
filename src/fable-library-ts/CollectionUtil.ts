@@ -1,4 +1,6 @@
-import { Exception, type MutableArray, equals, isArrayLike } from "./Util.ts";
+import { type MutableArray, equals, isArrayLike } from "./Util.ts";
+import { addToDict } from "./MapUtil.ts";
+import { ArgumentException_$ctor_Z384F8060, ArgumentOutOfRangeException_$ctor_Z384F8060 } from "./System.ts";
 
 export function count<T>(col: Iterable<T>): number {
   if (typeof (col as any)["System.Collections.Generic.ICollection`1.get_Count"] === "function") {
@@ -24,25 +26,30 @@ export function count<T>(col: Iterable<T>): number {
   }
 }
 
-/** The element at `index` of an `IReadOnlyList<T>`: an array, an F# class implementing the interface, or another iterable. */
-export function item<T>(col: Iterable<T>, index: number): T {
+export function item<T>(col: unknown, index: number): T {
   if (typeof (col as any)["System.Collections.Generic.IReadOnlyList`1.get_ItemZ524259A4"] === "function") {
     return (col as any)["System.Collections.Generic.IReadOnlyList`1.get_ItemZ524259A4"](index); // collection
-  }
-  if (isArrayLike(col)) {
-    if (index >= 0 && index < col.length) {
-      return col[index] as T; // array, resize array
-    }
-  } else if (index >= 0) {
-    let i = 0;
-    for (const v of col) {
-      if (i === index) {
-        return v; // other collections
+  } else {
+    const xs = col as Iterable<T>;
+    if (isArrayLike(xs)) {
+      // A GroupCollection is a RegExpExecArray, an index out of range is an unsuccessful group
+      if ((index >= 0 && index < xs.length) || "input" in xs) {
+        return xs[index] as T; // array, resize array
       }
-      i++;
+      throw ArgumentOutOfRangeException_$ctor_Z384F8060("index", "Index was out of range. Must be non-negative and less than the size of the collection.");
+    } else {
+      let i = 0;
+      if (index >= 0) {
+        for (const v of xs) {
+          if (i === index) {
+            return v; // other collections
+          }
+          i++;
+        }
+      }
+      throw ArgumentException_$ctor_Z384F8060("The index was outside the range of elements in the list.", "n");
     }
   }
-  throw new Exception("Index was out of range. Must be non-negative and less than the size of the collection.");
 }
 
 export function isReadOnly<T>(col: Iterable<T>): boolean {
@@ -112,11 +119,7 @@ export function add<T>(col: Iterable<T>, item: T): void {
         if (typeof (col as any).has === "function"
           && typeof (col as any).set === "function"
           && isArrayLike(item)) {
-          if ((col as any).has(item[0]) === false) {
-            (col as any).set(item[0], item[1]); // map
-          } else {
-            throw new Exception("An item with the same key has already been added. Key: " + item[0]);
-          }
+          addToDict(col as any, item[0], item[1]); // map
         } else {
           // TODO: throw for other collections?
         }

@@ -9,7 +9,7 @@ export function increment(x: int32): int32 {
 }
 
 export function double(x: int32): int32 {
-    return (x * 2) | 0;
+    return Math.imul(x, 2);
 }
 
 /**
@@ -17,7 +17,7 @@ export function double(x: int32): int32 {
  */
 export function chain(xs: FSharpList<int32>): int32 {
     const pipe: FSharpList<int32> = filter<int32>((x: int32): boolean => ((x % 2) === 0), xs);
-    const pipe_1: FSharpList<int32> = map<int32, int32>((x_1: int32): int32 => ((x_1 * x_1) | 0), pipe);
+    const pipe_1: FSharpList<int32> = map<int32, int32>((x_1: int32): int32 => Math.imul(x_1, x_1), pipe);
     return sum<int32>(pipe_1, {
         GetZero: (): int32 => 0,
         Add: (x_2: int32, y: int32): int32 => ((x_2 + y) | 0),

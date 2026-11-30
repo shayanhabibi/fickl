@@ -14,15 +14,15 @@ export class Counter {
     }
     get Next(): Counter {
         const this$: Counter = this;
-        return new Counter(this$.Count + 1);
+        return new Counter((this$.Count + 1) | 0);
     }
     get Double(): int32 {
         const this$: Counter = this;
-        return (this$.Count * 2) | 0;
+        return Math.imul(this$.Count, 2);
     }
     Add(n: int32): Counter {
         const this$: Counter = this;
-        return new Counter(this$.Count + n);
+        return new Counter((this$.Count + n) | 0);
     }
     static get Zero(): Counter {
         return new Counter(0);
@@ -79,7 +79,7 @@ export function System_String__String_get_Twice(this$: string): string {
     return this$ + this$;
 }
 
-export const total: int32 = Counter.Of(2).Add(3).Double + Counter.Zero.Next.Count;
+export const total: int32 = (Counter.Of(2).Add(3).Double + Counter.Zero.Next.Count) | 0;
 
 export const content: string = System_String__String_get_Twice((new Box$1<int32>(1)).Map<string>(int32ToString).Content);
 

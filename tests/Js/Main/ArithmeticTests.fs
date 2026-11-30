@@ -43,6 +43,15 @@ let tests =
             ]
         result |> equal [5.0]
 
+    testCase "Negating a negative zero float literal works" <| fun () -> // #5280
+        let x = -(-0.0)
+        x |> equal 0.0
+        1.0 / x |> equal positiveInfinity
+        let f (x: float) = -x
+        1.0 / f -0.0 |> equal positiveInfinity
+        let y = -(-0.0f)
+        1.0f / y |> equal infinityf
+
     testCase "Unary negation with integer MinValue works" <| fun () ->
         -(-128y) |> equal SByte.MinValue
         -(-32768s) |> equal Int16.MinValue
@@ -72,6 +81,73 @@ let tests =
         -5 % 3 |> equal -2
         5 % -3 |> equal 2
         -5 % -3 |> equal -2
+
+    testCase "Integer addition and subtraction wrap to the width of the type" <| fun () ->
+        let mutable i = 2147483640
+        let mutable u = 4294967290u
+        let mutable b = 250uy
+        let mutable sb = 120y
+        let mutable s = 32760s
+        let mutable us = 65530us
+        i + 10 |> equal -2147483646
+        10u - u |> equal 16u
+        b + 10uy |> equal 4uy
+        -10y - sb |> equal 126y
+        s + 10s |> equal -32766s
+        10us - us |> equal 16us
+
+    testCase "Integer multiplication wraps to the width of the type" <| fun () ->
+        let mutable i = (1 <<< 28) + 1
+        let mutable u = 4000000005u
+        let mutable sb = 120y
+        i * i |> equal 536870913
+        u * u |> equal 3329200153u
+        sb * 10y |> equal -80y
+
+    testCase "Integer division wraps to the width of the type" <| fun () ->
+        let mutable u = 4294967290u
+        let mutable sb = -128y
+        let mutable minusOne = -1y
+        u / 1u |> equal 4294967290u
+        sb / minusOne |> equal -128y
+
+    testCase "Nested integer operations wrap to the width of the type" <| fun () ->
+        let mutable i = 0x1234
+        let mutable j = 0x1FF
+        let mutable u = 4294967290u
+        let mutable ten = 10u
+        let mutable b = 200uy
+        let mutable sb = 100y
+        let mutable us = 65535us
+        let mutable s = 255s
+        i + 2147483647 + 2147483647 |> equal 4658
+        u + ten + ten |> equal 14u
+        (u + ten) * 3u |> equal 12u
+        ((1 <<< 28) + i) * ((1 <<< 28) + i) * 3 |> equal -2082336848
+        (i &&& 0xFF) + 1 |> equal 0x35
+        (i &&& 0xFF) * 3 |> equal 156
+        (i &&& 0xFF) ^^^ 1 |> equal 0x35
+        (i &&& 0xFF) <<< 1 |> equal 0x68
+        ((j <<< 24) >>> 24) + 1 |> equal 0
+        sb + sb * 3y |> equal -112y
+        ~~~(sb + sb) |> equal 55y
+        (sb + sb) >>> 1 |> equal -28y
+        (sb + sb) / 2y |> equal -28y
+        (sb / 8y) - 13y |> equal -1y
+        b + b + b |> equal 88uy
+        (b + b) ^^^ 1uy |> equal 145uy
+        (b + b) >>> 1 |> equal 72uy
+        (b + b) <<< 1 |> equal 32uy
+        ~~~(b + b) |> equal 111uy
+        (b + b) % 7uy |> equal 4uy
+        us * us * us * us |> equal 1us
+        s * s * s * s * s * s * s |> equal 1791s
+        (u + ten) / 2u |> equal 2u
+        ten - 5u / 2u |> equal 8u
+        (u + ten) >>> 1 |> equal 2u
+        (u + ten) ^^^ 1u |> equal 5u
+        (if sb + sb < 0y then 1 else 0) |> equal 1
+        (if u + ten < ten then 1 else 0) |> equal 1
 
     testCase "Math.DivRem works with ints" <| fun () ->
         Math.DivRem(5, 2) |> equal (2, 1)
@@ -125,6 +201,33 @@ let tests =
     testCase "Bitwise NOT on large unsigned integer works" <| fun () ->
         (~~~0x80000000u >>> 0) |> equal ~~~0x80000000u
         (~~~0x80000000UL>>> 0) |> equal ~~~0x80000000UL
+
+    testCase "Bitwise NOT is truncated to the width of the integer type" <| fun () ->
+        let mutable u8 = 5uy
+        let mutable u16 = 5us
+        let mutable i8 = 0y
+        ~~~u8 |> equal 250uy
+        ~~~u16 |> equal 65530us
+        string (~~~i8) |> equal "-1"
+        string (~~~0y) |> equal "-1"
+
+    testCase "Left shift is truncated to the width of the integer type" <| fun () ->
+        let mutable u8 = 250uy
+        let mutable i8 = 120y
+        let mutable u16 = 65530us
+        let mutable i16 = 32000s
+        u8 <<< 1 |> equal 244uy
+        i8 <<< 1 |> equal -16y
+        u16 <<< 1 |> equal 65524us
+        i16 <<< 1 |> equal -1536s
+
+    testCase "8-bit and 16-bit shift count is masked to 3 and 4 bits" <| fun () ->
+        let mutable n = 9
+        1uy <<< 9 |> equal 2uy
+        -128y >>> n |> equal -64y
+        n <- 17
+        1s <<< n |> equal 2s
+        32768us >>> 17 |> equal 16384us
 
     testCase "Bitwise shift right can be generated" <| fun () -> // See #1530
         4 >>> 2 |> equal 1
@@ -704,6 +807,18 @@ let tests =
     testCase "UInt64 Bitwise shift right can be generated" <| fun () -> // See #1482
       15210016002388773605UL >>> 33 |> equal 1770678907UL
 
+    testCase "64-bit shift count is masked to 6 bits" <| fun () ->
+        1L <<< 65 |> equal 2L
+        -8L >>> -1 |> equal -1L
+        let mutable n = 65
+        1L <<< n |> equal 2L
+        1UL <<< n |> equal 2UL
+        1n <<< n |> equal 2n
+        1un <<< n |> equal 2un
+        1I <<< n |> equal 36893488147419103232I
+        n <- -1
+        -8L >>> n |> equal -1L
+
     testCase "Int64 abs works" <| fun () ->
         abs -4L |> equal 4L
 
@@ -769,6 +884,25 @@ let tests =
     testCase "abs works" <| fun () ->
         abs -4 |> equal 4
 
+    testCase "abs of the minimum value of a signed integer throws OverflowException" <| fun () ->
+        let mutable i8 = SByte.MinValue
+        let mutable i16 = Int16.MinValue
+        let mutable i32 = Int32.MinValue
+        let mutable i64 = Int64.MinValue
+        let mutable n = nativeint Int64.MinValue
+        raisedExceptionType (fun () -> abs i8) |> equal "OverflowException"
+        raisedExceptionType (fun () -> abs i16) |> equal "OverflowException"
+        raisedExceptionType (fun () -> abs i32) |> equal "OverflowException"
+        raisedExceptionType (fun () -> abs i64) |> equal "OverflowException"
+        raisedExceptionType (fun () -> abs n) |> equal "OverflowException"
+        raisedExceptionType (fun () -> Math.Abs i32) |> equal "OverflowException"
+        raisedExceptionType (fun () -> Math.Abs i64) |> equal "OverflowException"
+        abs (i8 + 1y) |> equal 127y
+        abs (i32 + 1) |> equal Int32.MaxValue
+        abs (i64 + 1L) |> equal Int64.MaxValue
+        abs (bigint i64) |> equal 9223372036854775808I
+        -i32 |> equal Int32.MinValue
+
     testCase "round works" <| fun () ->
         round -12.5 |> equal -12.
         round 1.5 |> equal 2.
@@ -787,6 +921,47 @@ let tests =
 
     testCase "pown works" <| fun () ->
         pown 2.2 3 |> checkTo3dp 10648.
+
+    testCase "pown works with integers" <| fun () ->
+        let mutable two = 2
+        let mutable twoL = 2L
+        pown two 30 |> equal 1073741824
+        pown -two 31 |> equal Int32.MinValue
+        pown two -1 |> equal 0
+        pown -1 -3 |> equal -1
+        pown 2uy 7 |> equal 128uy
+        pown 2u 31 |> equal 2147483648u
+        pown twoL 62 |> equal 4611686018427387904L
+        pown -twoL 63 |> equal Int64.MinValue
+        pown 3L 39 |> equal 4052555153018976267L
+        pown twoL -1 |> equal 0L
+        pown 2UL 63 |> equal 9223372036854775808UL
+        pown 2I 100 |> equal 1267650600228229401496703205376I
+        pown 2I -1 |> equal 0I
+
+    testCase "pown throws OverflowException when the result is out of range" <| fun () ->
+        let mutable two = 2
+        let mutable twoL = 2L
+        raisedExceptionType (fun () -> pown two 31) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown -two 32) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown -3 21) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 46341 two) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 2y 7) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 2uy 8) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 2s 15) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 2us 16) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 2u 32) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown twoL 63) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 3L 40) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 2UL 64) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 2n 63) |> equal "OverflowException"
+        raisedExceptionType (fun () -> pown 2un 64) |> equal "OverflowException"
+
+    testCase "pown of zero with a negative exponent throws DivideByZeroException" <| fun () ->
+        let mutable zero = 0
+        let mutable zeroL = 0L
+        throwsError "Attempted to divide by zero." (fun () -> pown zero -1)
+        throwsError "Attempted to divide by zero." (fun () -> pown zeroL -1)
 
     testCase "sqrt works" <| fun () ->
         sqrt 4.5 |> checkTo3dp 2121.
@@ -1333,6 +1508,16 @@ let tests =
         let i = ref 5
         decr i
         !i |> equal 4
+
+    testCase "incr wraps and evaluates its argument once" <| fun () ->
+        let mutable calls = 0
+        let cell = ref 2147483647
+        let getCell () =
+            calls <- calls + 1
+            cell
+        incr (getCell ())
+        cell.Value |> equal -2147483648
+        calls |> equal 1
 
     testCase "Long integers equality works" <| fun () ->
         let x = 5L

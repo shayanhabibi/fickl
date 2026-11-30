@@ -267,6 +267,155 @@ let ``test MatchCollection.Count works`` () =
     test "[A-E]" 10
     test "(ZZ)+" 0
 
+let private allMatches (m: Match) =
+    let res = ResizeArray()
+    let mutable m = m
+    while m.Success && res.Count < 20 do
+        res.Add((m.Index, m.Value))
+        m <- m.NextMatch()
+    List.ofSeq res
+
+[<Fact>]
+let ``test Match.NextMatch works`` () =
+    let next = Regex("a").Match("aa").NextMatch()
+    next.Success |> equal true
+    next.Index |> equal 1
+    next.Value |> equal "a"
+    let last = next.NextMatch()
+    last.Success |> equal false
+    last.NextMatch().Success |> equal false
+    Regex("z").Match("ab").NextMatch().Success |> equal false
+
+[<Fact>]
+let ``test Members of a failed Match work`` () =
+    let m = Regex("^test/(?<name>.*?)$").Match("test")
+    isNull m |> equal false
+    (Option.ofObj m).IsSome |> equal true
+    m.Value |> equal ""
+    m.Index |> equal 0
+    m.Length |> equal 0
+    m.ToString() |> equal ""
+    string m |> equal ""
+    m.Groups.Count |> equal 1
+    m.Groups.[0].Success |> equal false
+    m.Groups.[0].Value |> equal ""
+    m.Groups.[1].Success |> equal false
+    m.Groups.[1].Value |> equal ""
+    m.Groups.[1].Length |> equal 0
+    [ for g in m.Groups -> g.Success ] |> equal [ false ]
+    let startAt = Regex("a").Match("ab", 1)
+    isNull startAt |> equal false
+    startAt.Index |> equal 0
+    $"{m}" |> equal ""
+    sprintf "%A" m |> equal ""
+
+[<Fact>]
+let ``test A failed Match seen as a Group is not a success`` () =
+    let tryGroup (g: Group) = if g.Success then Some g.Value else None
+    let m = Regex("(a)(?<name>b)").Match("xyz")
+    tryGroup m |> equal None
+    (m :> Group).Success |> equal false
+    (m :> Group).Value.Length |> equal 0
+    (m :> Group).Length |> equal 0
+    [ m ] |> Seq.cast<Group> |> Seq.map (fun g -> g.Success) |> Seq.toList |> equal [ false ]
+
+[<Fact>]
+let ``test A successful Match seen as a Group gives its value`` () =
+    let g = Regex("a").Match("xa") :> Group
+    "[" + g.ToString() + "]" |> equal "[a]"
+    "[" + string g + "]" |> equal "[a]"
+    g.Value.Length |> equal 1
+    g.Length |> equal 1
+
+[<Fact>]
+let ``test Match.NextMatch returns a failed Match after the last match`` () =
+    let last = Regex("(a)").Match("a").NextMatch()
+    isNull last |> equal false
+    last.Index |> equal 0
+    last.Value |> equal ""
+    last.Groups.Count |> equal 1
+    last.Groups.[1].Success |> equal false
+    let next = last.NextMatch()
+    isNull next |> equal false
+
+[<Fact>]
+let ``test Match.ToString returns the matched text`` () =
+    let m = Regex("(a)(b)?").Match("xa")
+    m.ToString() |> equal "a"
+    string m |> equal "a"
+    string m.Groups.[2] |> equal ""
+    m.Groups.[2].Length |> equal 0
+    m.Groups.[5].Success |> equal false
+
+[<Fact>]
+let ``test Match.NextMatch gives the same matches as Regex.Matches`` () =
+    let test (input: string) (pattern: string) expected =
+        Regex(pattern).Match(input) |> allMatches |> equal expected
+        Regex.Match(input, pattern) |> allMatches |> equal expected
+        Regex(pattern).Matches(input)
+        |> Seq.cast<Match>
+        |> Seq.map (fun m -> m.Index, m.Value)
+        |> Seq.toList
+        |> equal expected
+    test "aa" "a" [ 0, "a"; 1, "a" ]
+    test "baa" "a*" [ 0, ""; 1, "aa"; 3, "" ]
+    test "abc" "b*" [ 0, ""; 1, "b"; 2, ""; 3, "" ]
+    test "ab" "z" []
+    Regex("a").Match("aaba", 1) |> allMatches |> equal [ 1, "a"; 3, "a" ]
+    Regex.Match("xAya", "a", RegexOptions.IgnoreCase) |> allMatches |> equal [ 1, "A"; 3, "a" ]
+    Regex("a").Matches("aXaXa").[1] |> allMatches |> equal [ 2, "a"; 4, "a" ]
+
+[<Fact>]
+let ``test Match.NextMatch starts one position after an empty match`` () =
+    Regex("|a").Match("a") |> allMatches |> equal [ 0, ""; 1, "" ]
+    Regex("x*").Match("") |> allMatches |> equal [ 0, "" ]
+
+let private matchList (ms: MatchCollection) =
+    ms |> Seq.cast<Match> |> Seq.map (fun m -> m.Index, m.Value) |> Seq.toList
+
+[<Fact>]
+let ``test Regex.Matches starts one position after an empty match`` () =
+    Regex("|a").Matches("a") |> matchList |> equal [ 0, ""; 1, "" ]
+
+[<Fact>]
+let ``test Regex.Replace starts one position after an empty match`` () =
+    Regex("|a").Replace("a", "[$0]") |> equal "[]a[]"
+
+[<Fact>]
+let ``test Regex.Split starts one position after an empty match`` () =
+    Regex("|a").Split("a") |> equal [| ""; "a"; "" |]
+
+[<Fact>]
+let ``test Regex.Replace with offset matches on the whole input`` () =
+    Regex("b").Replace("abcabcabc", (fun (m: Match) -> string m.Index), 2, 3) |> equal "abca4ca7c"
+
+[<Fact>]
+let ``test Regex.Replace with a count of 0 or -1 works`` () =
+    Regex("b").Replace("abab", "X", 0) |> equal "abab"
+    Regex("b").Replace("abab", "X", -1) |> equal "aXaX"
+
+[<Fact>]
+let ``test Regex.Replace and Regex.Split static methods with options work`` () =
+    Regex.Replace("abAB", "b", "X", RegexOptions.IgnoreCase) |> equal "aXAX"
+    Regex.Split("aBAb", "b", RegexOptions.IgnoreCase) |> equal [| "a"; "A"; "" |]
+
+[<Fact>]
+let ``test Regex.Replace and Regex.Split static methods match Unicode characters`` () =
+    Regex.Replace("\u00c9COLE", "\u00e9", "e", RegexOptions.IgnoreCase) |> equal "eCOLE"
+    Regex.Replace("caf\u00e9", @"\w+", "X", RegexOptions.ECMAScript) |> equal "X\u00e9"
+
+[<Fact>]
+let ``test Regex.Replace and Regex.Split throw on a negative count`` () =
+    Util.raisedExceptionType (fun () -> Regex("b").Replace("abab", "X", -2)) |> equal "ArgumentOutOfRangeException"
+    Util.raisedExceptionType (fun () -> Regex("b").Split("abab", -1)) |> equal "ArgumentOutOfRangeException"
+
+[<Fact>]
+let ``test Regex.Replace substitutions work`` () =
+    Regex("(a)(b)?(c)").Replace("zacz", "[$1|$2|$3|${1}|$$|$&|$_|$4|${y}|$`|$'|$+|$]")
+    |> equal "z[a||c|a|$|ac|zacz|$4|${y}|z|z|c|$]z"
+    Regex("(?<x>a)").Replace("zaz", "[${x}|${y}]") |> equal "z[a|${y}]z"
+    Regex("(a)").Replace("zaz", "[$10|$1a|$01|\\n|\\1|\\\\|$ 1]") |> equal "z[$10|aa|a|\\n|\\1|\\\\|$ 1]z"
+
 // [<Fact>]
 // let ``test Regex.Matches doesn't fall in infinite loop`` () = // See #2845
 //     let test input pattern expected =
@@ -309,6 +458,20 @@ let ``test Regex.Split with limit and offset works`` () =
     let r = Regex(" ")
     r.Split(s, 10, 0).Length |> equal 6
     r.Split(s, 10, 20).Length |> equal 3
+
+[<Fact>]
+let ``test Regex.Split with offset matches on the whole input`` () =
+    Regex("b").Split("abcabcabc", 2, 3) |> equal [| "abca"; "cabc" |]
+
+[<Fact>]
+let ``test Regex.Split keeps the rest of the input in the last item`` () =
+    Regex("b").Split("abcabcabc", 0) |> equal [| "a"; "ca"; "ca"; "c" |]
+    Regex("b").Split("abcabcabc", 2) |> equal [| "a"; "cabcabc" |]
+
+[<Fact>]
+let ``test Regex.Split adds the captured groups`` () =
+    Regex("(b)|(c)").Split("abcabc") |> equal [| "a"; "b"; ""; "c"; "a"; "b"; ""; "c"; "" |]
+    Regex("()|a").Split("aa") |> equal [| ""; ""; "a"; ""; "a"; ""; "" |]
 
 [<Fact>]
 let ``test Regex.Replace works`` () =

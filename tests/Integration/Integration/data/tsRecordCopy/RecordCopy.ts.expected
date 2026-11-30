@@ -91,7 +91,7 @@ export function above4(r: Above): Above {
 }
 
 export function above5(r: Above): Above {
-    return Above_$with(r, "Radius", r.Radius + 1);
+    return Above_$with(r, "Radius", (r.Radius + 1) | 0);
 }
 
 export class Settings extends Record {
@@ -137,7 +137,7 @@ export function detach(s: Settings): Settings {
 }
 
 export function raise(s: Settings): Settings {
-    return Settings_$with(s, "z index", s["z index"] + 1);
+    return Settings_$with(s, "z index", (s["z index"] + 1) | 0);
 }
 
 export function onClose(f: (() => void), s: Settings): Settings {
@@ -145,7 +145,7 @@ export function onClose(f: (() => void), s: Settings): Settings {
 }
 
 export function combine(s: Settings): Settings {
-    return Settings_$with(s, "Combine", (x_1: int32, y_1: int32): int32 => ((x_1 * y_1) | 0));
+    return Settings_$with(s, "Combine", (x_1: int32, y_1: int32): int32 => Math.imul(x_1, y_1));
 }
 
 export function hideAll(xs: FSharpList<Settings>): FSharpList<Settings> {
@@ -205,7 +205,7 @@ export function caption(slot: Slot$1<int32>): Slot$1<int32> {
 }
 
 export function move(slot: Slot$1<string>): Slot$1<string> {
-    return Slot$1_$with(slot, "Position", slot.Position + 1);
+    return Slot$1_$with(slot, "Position", (slot.Position + 1) | 0);
 }
 
 export function disable<T>(slot: Slot$1<T>): Slot$1<T> {

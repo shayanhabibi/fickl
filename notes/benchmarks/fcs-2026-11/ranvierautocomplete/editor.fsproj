@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+    <DefineConstants Condition="'$(Editor)' == 'ranvier'">RANVIER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <Reference Include="FSharp.Core" HintPath="$(FcsDir)/FSharp.Core.dll" />
+    <Reference Include="FSharp.Compiler.Service" HintPath="$(FcsDir)/FSharp.Compiler.Service.dll" />
+    <Reference Condition="'$(Editor)' == 'ranvier'" Include="Rfs.Projects" HintPath="$(FcsDir)/Rfs.Projects.dll" />
+    <Reference Condition="'$(Editor)' == 'ranvier'" Include="Rfs.Checker" HintPath="$(FcsDir)/Rfs.Checker.dll" />
+    <Reference Condition="'$(Editor)' == 'ranvier'" Include="Ranvier" HintPath="$(FcsDir)/Ranvier.dll" />
+  </ItemGroup>
+</Project>

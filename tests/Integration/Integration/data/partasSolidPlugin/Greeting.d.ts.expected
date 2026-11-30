@@ -1,0 +1,2 @@
+export type UserName = string;
+export declare function Greeting(name: string): any;

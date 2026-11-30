@@ -141,28 +141,25 @@ type FsField(fi: FSharpField) =
             | 0 -> name
             | n -> name + "_" + (string<int> n)
 
-[<RequireQualifiedAccess>]
-[<Struct>]
-type CompiledValue =
-    | Integer of intValue: int
-    | Float of floatValue: float
-    | Boolean of boolValue: bool
+type CompiledValue = Fickl.AST.CompiledValue
 
 type FsUnionCase(uci: FSharpUnionCase) =
+    inherit Fickl.AST.UnionCase()
+
     /// FSharpUnionCase.CompiledName doesn't give the value of CompiledNameAttribute
     /// We must check the attributes explicitly
-    static member CompiledName(uci: FSharpUnionCase) =
+    static member GetCompiledName(uci: FSharpUnionCase) =
         uci.Attributes
         |> Helpers.tryFindAttrib Atts.compiledName
         |> Option.map (fun (att: FSharpAttribute) -> att.ConstructorArguments[0] |> snd |> string<obj>)
 
-    static member FullName(uci: FSharpUnionCase) =
+    static member GetFullName(uci: FSharpUnionCase) =
         // proper full compiled name (instead of uci.FullName)
         uci.XmlDocSig
         |> Naming.replacePrefix "T:Microsoft.FSharp." "FSharp."
         |> Naming.replacePrefix "T:" ""
 
-    static member CompiledValue(uci: FSharpUnionCase) =
+    static member GetCompiledValue(uci: FSharpUnionCase) =
         uci.Attributes
         |> Helpers.tryFindAttrib Atts.compiledValue
         |> Option.bind (fun (att: FSharpAttribute) ->
@@ -186,13 +183,13 @@ type FsUnionCase(uci: FSharpUnionCase) =
         (Helpers.tryFindAttrib Atts.caseTest uci.Attributes).IsNone
         && (Helpers.tryFindAttrib Atts.ficklCaseTest uci.Attributes).IsSome
 
-    interface Fable.UnionCase with
-        member _.Name = uci.Name
-        member _.FullName = FsUnionCase.FullName uci
-        member _.CompiledName = FsUnionCase.CompiledName uci
+    override _.Name = uci.Name
+    override _.FullName = FsUnionCase.GetFullName uci
+    override _.CompiledName = FsUnionCase.GetCompiledName uci
 
-        member _.UnionCaseFields = uci.Fields |> Seq.mapToList (fun x -> upcast FsField(x))
-        member _.Attributes = uci.Attributes |> Seq.map (fun x -> FsAtt(x) :> Fable.Attribute)
+    override _.UnionCaseFields = uci.Fields |> Seq.mapToList (fun x -> upcast FsField(x))
+    override _.Attributes = uci.Attributes |> Seq.map (fun x -> FsAtt(x) :> Fable.Attribute)
+    override _.CompiledValue = FsUnionCase.GetCompiledValue uci
 
 type FsAtt(att: FSharpAttribute) =
     interface Fable.Attribute with
@@ -487,7 +484,7 @@ type FsMemberFunctionOrValue(m: FSharpMemberOrFunctionOrValue) =
 type FsEnt(maybeAbbrevEnt: FSharpEntity) =
     let ent = Helpers.nonAbbreviatedDefinition maybeAbbrevEnt
 
-    let members = lazy (ent.TryGetMembersFunctionsAndValues())
+    let members = lazy (Helpers.getMembersFunctionsAndValues ent)
 
     static let tryArrayFullName (ent: FSharpEntity) =
         if ent.IsArrayType then
@@ -768,6 +765,33 @@ module Helpers =
                 ent
         else
             ent
+
+    // FCS returns the property symbols of an entity in an order that changes between runs
+    let getMembersFunctionsAndValues (ent: FSharpEntity) : FSharpMemberOrFunctionOrValue[] =
+        let members = ent.TryGetMembersFunctionsAndValues() |> Seq.toArray
+
+        let located =
+            members
+            |> Array.indexed
+            |> Array.choose (fun (i, m) ->
+                if m.IsProperty then
+                    (m :> FSharpSymbol).DeclarationLocation |> Option.map (fun r -> i, r, m)
+                else
+                    None
+            )
+
+        if located.Length > 1 then
+            let sorted =
+                located
+                |> Array.sortBy (fun (_, r, m) -> r.StartLine, r.StartColumn, m.CompiledName, m.IsInstanceMember)
+
+            located
+            |> Array.iteri (fun n (i, _, _) ->
+                let _, _, m = sorted[n]
+                members[i] <- m
+            )
+
+        members
 
     let rec nonAbbreviatedType (t: FSharpType) : FSharpType =
         let isSameType (t1: FSharpType) (t2: FSharpType) =
@@ -1076,6 +1100,9 @@ module Helpers =
     //      typ.TypeDefinition.DisplayName = "inref" ||
     //      typ.TypeDefinition.DisplayName = "outref")
 
+    let isInRefType (typ: FSharpType) =
+        typ.HasTypeDefinition && typ.TypeDefinition.DisplayName = "inref"
+
     let isByRefValue (value: FSharpMemberOrFunctionOrValue) =
         // Value type "this" is passed as inref, so it has to be excluded
         // (Note: the non-abbreviated type of inref and outref is byref)
@@ -1218,7 +1245,7 @@ module Helpers =
 
     /// Apply case rules to case name if there's no explicit compiled name or compiled value
     let transformStringEnum (rule: CaseRules) (unionCase: FSharpUnionCase) =
-        match FsUnionCase.CompiledName unionCase, FsUnionCase.CompiledValue unionCase with
+        match FsUnionCase.GetCompiledName unionCase, FsUnionCase.GetCompiledValue unionCase with
         | Some name, _ -> name |> makeStrConst
         | _, Some(CompiledValue.Boolean value) -> makeBoolConst value
         | _, Some(CompiledValue.Float value) -> makeFloatConst value
@@ -1266,7 +1293,7 @@ module Helpers =
 
     let rec getAllInterfaceMembers (ent: FSharpEntity) =
         seq {
-            yield! ent.MembersFunctionsAndValues
+            yield! getMembersFunctionsAndValues ent
 
             for parent in ent.DeclaredInterfaces do
                 match tryDefinition parent with
@@ -1525,6 +1552,63 @@ module Patterns =
             seqVar.Equals(enumeratedVar)
             ->
             ValueSome(ident, start, step, stop, body)
+        | _ -> ValueNone
+
+    [<return: Struct>]
+    let (|MutableArrayValue|_|) (expr: FSharpExpr) =
+        let isMutableArray (v: FSharpMemberOrFunctionOrValue) =
+            v.IsMutable
+            && v.FullType.HasTypeDefinition
+            && v.FullType.TypeDefinition.IsArrayType
+
+        match expr with
+        | Value v when isMutableArray v -> ValueSome v
+        | Call(None, v, _, _, []) when isMutableArray v -> ValueSome v
+        | _ -> ValueNone
+
+    [<return: Struct>]
+    let (|MutableArrayLengthMinusOne|_|) (expr: FSharpExpr) =
+        let isDeclaredIn entityFullName (memb: FSharpMemberOrFunctionOrValue) =
+            memb.DeclaringEntity
+            |> Option.bind (fun ent -> ent.TryFullName)
+            |> Option.exists ((=) entityFullName)
+
+        match expr with
+        | Call(None, minus, _, _, [ length; Const((:? int as one), _) ]) when
+            minus.CompiledName = "op_Subtraction" && one = 1
+            ->
+            match length with
+            | Call(None, memb, _, _, [ MutableArrayValue arr as arrExpr ]) when
+                memb.CompiledName = "Length"
+                && isDeclaredIn "Microsoft.FSharp.Collections.ArrayModule" memb
+                ->
+                ValueSome(arr, arrExpr, false)
+            | Call(Some(MutableArrayValue arr as arrExpr), memb, _, _, []) when
+                memb.CompiledName = "get_Length" && isDeclaredIn "System.Array" memb
+                ->
+                ValueSome(arr, arrExpr, true)
+            | _ -> ValueNone
+        | _ -> ValueNone
+
+    [<return: Struct>]
+    let (|ForInMutableArray|_|) =
+        function
+        | FastIntegerForLoop(Const _ as start,
+                             (MutableArrayLengthMinusOne(arr, arrExpr, false) as limit),
+                             Lambda(idx,
+                                    Let((elemVar,
+                                         (Call(None, getArray, _, _, [ MutableArrayValue arr'; Value idx' ]) as elemExpr),
+                                         _),
+                                        rest)),
+                             true,
+                             _,
+                             _) when
+            idx.IsCompilerGenerated
+            && getArray.CompiledName = "GetArray"
+            && arr.Equals(arr')
+            && idx.Equals(idx')
+            ->
+            ValueSome(start, limit, arrExpr, idx, elemVar, elemExpr, rest)
         | _ -> ValueNone
 
     /// This matches the boilerplate generated for TryGetValue/TryParse/DivRem (see #154, or #1744)
@@ -2479,16 +2563,7 @@ module Util =
             tryFSharpMember memb |> Option.exists (fun m -> contains m.ReturnParameter.Type)
 
     /// fickl: an F# type abbreviation is declared in TypeScript as a type alias of the type it stands for (#155).
-    /// The abbreviation has no entity of its own in the Fable AST, so its declaration travels as a tagged member
-    /// declaration: the generated member's parameter types are the alias's type parameters, and its return type
-    /// is the aliased type. Only Fable2Babel reads it, and only for TypeScript.
     module TsTypeAlias =
-        [<Literal>]
-        let Tag = "fickl-type-alias"
-
-        [<Literal>]
-        let PrivateTag = "fickl-type-alias-private"
-
         let isTypeAlias (com: Compiler) (ent: FSharpEntity) =
             (com.Options.Language = JavaScript || com.Options.Language = TypeScript)
             && ent.IsFSharpAbbreviation
@@ -2518,7 +2593,7 @@ module Util =
 
             getEntityDeclarationName com entRef
 
-        let tryDeclaration (com: Compiler) (ent: FSharpEntity) : Fable.MemberDecl option =
+        let tryDeclaration (com: Compiler) (ent: FSharpEntity) : Fickl.AST.TypeAliasDecl option =
             match declarationName com ent with
             | name when String.IsNullOrEmpty(name) -> None
             | name ->
@@ -2538,18 +2613,10 @@ module Util =
                 Some
                     {
                         Name = name
-                        Args = []
-                        Body = Fable.Value(Fable.UnitConstant, None)
-                        MemberRef = Fable.GeneratedMember.Function(name, genParams, aliased, isInstance = false)
-                        IsMangled = false
-                        ImplementedSignatureRef = None
-                        UsedNames = Set.empty
+                        TypeParameters = genParams
+                        AliasedType = aliased
+                        IsPublic = not isPrivate
                         XmlDoc = tryGetXmlDoc ent.XmlDoc
-                        Tags =
-                            if isPrivate then
-                                [ Tag; PrivateTag ]
-                            else
-                                [ Tag ]
                     }
 
     /// fickl: `[<NoOverloadSuffix>]` on an overloaded member would give its overloads one name
@@ -2563,6 +2630,27 @@ module Util =
             $"%s{memb.DisplayName} is overloaded, so [<NoOverloadSuffix>] would give its overloads the same name"
             |> addError com [] (Some(makeRange memb.DeclarationLocation))
         | _ -> ()
+
+    let rec private isSameValueRead (expected: Fable.Expr) (actual: Fable.Expr) =
+        match expected, actual with
+        | Fable.IdentExpr i1, Fable.IdentExpr i2 -> i1.Name = i2.Name
+        | Fable.Import(i1, _, _), Fable.Import(i2, _, _) -> i1.Selector = i2.Selector && i1.Path = i2.Path
+        | Fable.Call(callee1, info1, _, _), Fable.Call(callee2, info2, _, _) ->
+            List.isEmpty info1.Args
+            && List.isEmpty info2.Args
+            && Option.isNone info1.ThisArg
+            && Option.isNone info2.ThisArg
+            && isSameValueRead callee1 callee2
+        | _ -> false
+
+    let replaceValueRead (value: Fable.Expr) (replacement: Fable.Expr) (expr: Fable.Expr) =
+        expr
+        |> visitFromOutsideIn (fun e ->
+            if isSameValueRead value e then
+                Some replacement
+            else
+                None
+        )
 
     let isUnitArg (ident: Fable.Ident) =
         ident.IsCompilerGenerated && ident.Type = Fable.Unit
@@ -3241,19 +3329,44 @@ module Util =
         && not (isGlobalOrImportedFSharpEntity ent)
         && not (isPojoDefinedByConsArgsFSharpEntity ent)
 
-    /// The class of a constructor that JS/TS output would call but never define: `[<Erase>]` drops the class
-    /// declaration, so only a constructor bound to native code (Emit, Import, Global) or inlined can be called
-    let tryErasedClassOfMissingConstructor (com: Compiler) (memb: FSharpMemberOrFunctionOrValue) =
-        match com.Options.Language, memb.DeclaringEntity with
-        | (JavaScript | TypeScript), Some ent when
+    /// A constructor that remains after plugin transformations and has no JS/TS runtime binding.
+    let (|MissingErasedConstructor|_|) (com: Compiler) (memb: Fable.MemberFunctionOrValue) =
+        let hasNativeBinding (att: Fable.Attribute) =
+            match att.Entity.FullName with
+            | Naming.StartsWith Atts.emit _
+            | Atts.global_
+            | Naming.StartsWith Atts.import _ -> true
+            | _ -> false
+
+        if
             memb.IsConstructor
-            && hasAttrib Atts.erase ent.Attributes
-            && isCompiledClass ent
-            && not (isEmittedOrImportedMember memb)
-            && not (isInline memb)
-            ->
-            Some ent
-        | _ -> None
+            && not memb.IsInline
+            && not (Seq.exists hasNativeBinding memb.Attributes)
+        then
+            memb.DeclaringEntity
+            |> Option.bind com.TryGetEntity
+            |> Option.bind (fun ent ->
+                if
+                    (ent.Attributes |> Seq.exists (fun att -> att.Entity.FullName = Atts.erase))
+                    && not (
+                        ent.IsFSharpRecord
+                        || ent.IsFSharpUnion
+                        || ent.IsFSharpExceptionDeclaration
+                        || ent.IsValueType
+                        || ent.IsInterface
+                    )
+                    && not (
+                        isReplacementCandidate ent.Ref
+                        || isGlobalOrImportedEntity ent
+                        || isPojoDefinedByConsArgsEntity ent
+                    )
+                then
+                    Some ent.DisplayName
+                else
+                    None
+            )
+        else
+            None
 
     let private tryPrimaryConstructor (ent: FSharpEntity) =
         ent.MembersFunctionsAndValues |> Seq.tryFind _.IsImplicitConstructor
@@ -4855,7 +4968,7 @@ module Util =
         && not (isErasedOrStringEnumEntity ent)
         && not (isGlobalOrImportedEntity ent)
         && ent.UnionCases
-           |> List.exists (fun uci -> uci.Attributes |> Seq.exists (isConstructibleAttribute com))
+           |> List.exists (fun uci -> Fickl.AST.UnionCase.attributes uci |> Seq.exists (isConstructibleAttribute com))
 
     let rec private tryMakeAttributeArg (typ: Fable.Type) (value: obj) : Fable.Expr option =
         let all (exprs: Fable.Expr option list) =
@@ -5024,7 +5137,7 @@ module Util =
         | _ -> None
 
     let taggedUnionTagDisplay (rule: CaseRules) (unionCase: FSharpUnionCase) =
-        match FsUnionCase.CompiledValue unionCase with
+        match FsUnionCase.GetCompiledValue unionCase with
         | Some(CompiledValue.Integer i) -> string i
         | Some(CompiledValue.Float f) -> string f
         | Some(CompiledValue.Boolean b) -> (string b).ToLowerInvariant()

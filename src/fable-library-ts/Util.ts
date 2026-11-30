@@ -233,6 +233,10 @@ export function isAggregateException(x: unknown): boolean {
   return x instanceof AggregateException || (nativeError != null && x instanceof nativeError);
 }
 
+export function throwOptionHasNoValue(): never {
+  throw new Exception("Option has no value");
+}
+
 export function isException(x: any) {
   return x instanceof Exception || x instanceof Error;
 }
@@ -1003,7 +1007,7 @@ export function min<T>(comparer: (x: T, y: T) => number, x: T, y: T) {
 }
 
 export function max<T>(comparer: (x: T, y: T) => number, x: T, y: T) {
-  return comparer(x, y) > 0 ? x : y;
+  return comparer(x, y) < 0 ? y : x;
 }
 
 export function clamp<T>(comparer: (x: T, y: T) => number, value: T, min: T, max: T) {

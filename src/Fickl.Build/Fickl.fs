@@ -36,8 +36,8 @@ let fcsFork =
 
     let branch =
         Input.option<string> "--branch"
-        |> Input.description "Branch to clone when the checkout is missing"
-        |> Input.def "fickle_slim"
+        |> Input.description "Branch or revision to fetch when the checkout is missing"
+        |> Input.def "426b465f56762273d352eb846e2909be4abe0ac9"
 
     let framework =
         Input.option<string> "--framework"
@@ -57,23 +57,31 @@ let fcsFork =
             let output =
                 Path.Combine(repo, "artifacts", "bin", "FSharp.Compiler.Service", "Release", framework)
 
+            let buildTool project =
+                cmd
+                    $"dotnet build -c Release -p:BUILDING_USING_DOTNET=true -p:FSharpNetCoreProductTargetFramework={framework} {project}"
+
             let libFcs = Path.Combine(Paths.root, "lib", "fcs")
 
             return
                 stage "fcs-fork" {
                     if not (Directory.Exists repo) then
                         stage "clone" {
-                            run (cmd $"git clone --filter=blob:none --single-branch -b {branch} {fcsForkUrl} {repo}")
+                            run (cmd $"git init {repo}")
+                            run (cmd $"git -C {repo} remote add origin {fcsForkUrl}")
+                            run (cmd $"git -C {repo} fetch --depth=1 origin {branch}")
+                            run (cmd $"git -C {repo} checkout --detach FETCH_HEAD")
                         }
 
                     stage "build" {
                         workingDir repo
-                        // BUILDING_USING_DOTNET: outside the FCS solution the build otherwise expects the bootstrap compiler.
-                        // FSHARPCORE_USE_PACKAGE=false: build FSharp.Core from the fork's source, as upstream's lib/fcs does.
-                        // FSharpNetCoreProductTargetFramework: upstream FCS defaults to the newest .NET; Fable runs on the framework given here.
+                        run (buildTool "buildtools/fslex")
+                        run (buildTool "buildtools/fsyacc")
+                        run (buildTool "src/FSharp.Build")
+
                         run (
                             cmd
-                                $"dotnet build -c Release src/Compiler -p:BUILDING_USING_DOTNET=true -p:FSHARPCORE_USE_PACKAGE=false -p:FSharpNetCoreProductTargetFramework={framework}"
+                                $"dotnet build -c Release -p:BUILDING_USING_DOTNET=true -p:FSharpNetCoreProductTargetFramework={framework} -p:CopyLocalLockFileAssemblies=true -p:CopyDocumentationFilesFromPackages=true src/Compiler"
                         )
                     }
 

@@ -8,7 +8,7 @@ export function increment(x) {
 }
 
 export function double(x) {
-    return (x * 2) | 0;
+    return Math.imul(x, 2);
 }
 
 /**
@@ -16,7 +16,7 @@ export function double(x) {
  */
 export function chain(xs) {
     const pipe = filter((x) => ((x % 2) === 0), xs);
-    const pipe_1 = map((x_1) => ((x_1 * x_1) | 0), pipe);
+    const pipe_1 = map((x_1) => Math.imul(x_1, x_1), pipe);
     return sum(pipe_1, {
         GetZero: () => 0,
         Add: (x_2, y) => ((x_2 + y) | 0),

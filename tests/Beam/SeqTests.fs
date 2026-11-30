@@ -412,6 +412,22 @@ let ``test Seq.minBy works`` () =
     [1; 3; 2] |> Seq.minBy (fun x -> -x) |> equal 3
 
 [<Fact>]
+let ``test Seq.minBy and Seq.maxBy keep the first of tied elements`` () =
+    let xs = Seq.ofList [ "y", 1; "c", 0; "a", 0; "z", 1; "b", 0; "x", 1 ]
+    xs |> Seq.minBy snd |> equal ("c", 0)
+    xs |> Seq.maxBy snd |> equal ("y", 1)
+    xs |> Seq.minBy (fun _ -> 0) |> equal ("y", 1)
+    xs |> Seq.maxBy (fun _ -> 0) |> equal ("y", 1)
+
+[<Fact>]
+let ``test Seq.minBy and Seq.maxBy call the projection once per element`` () =
+    let mutable calls = 0
+    let f (x: int) = calls <- calls + 1; x
+    seq { 5; 3; 8; 1; 9 } |> Seq.minBy f |> equal 1
+    seq { 5; 3; 8; 1; 9 } |> Seq.maxBy f |> equal 9
+    calls |> equal 10
+
+[<Fact>]
 let ``test Seq.ofArray works`` () =
     [| 1; 2; 3 |] |> Seq.ofArray |> Seq.toList |> equal [1; 2; 3]
 
@@ -1209,6 +1225,80 @@ let ``test Range expressions raise ArgumentException for a zero step`` () =
     raisedExceptionType (fun () -> [1 .. 0 .. 5]) |> equal "ArgumentException"
     raisedExceptionType (fun () -> [1L .. 0L .. 5L]) |> equal "ArgumentException"
     raisedExceptionType (fun () -> [1.0 .. 0.0 .. 5.0]) |> equal "ArgumentException"
+
+[<Fact>]
+let ``test Float ranges with a step have the same elements as .NET`` () = // See #2946
+    let expected =
+        [ 0.5; 0.55; 0.6; 0.65; 0.7; 0.75; 0.8; 0.8500000000000001; 0.9; 0.95; 1.0
+          1.05; 1.1; 1.15; 1.2000000000000002; 1.25; 1.3; 1.35; 1.4; 1.4500000000000002; 1.5 ]
+    [ 0.5 .. 0.05 .. 1.5 ] |> equal expected
+    [ 1.0 .. -0.1 .. 0.0 ]
+    |> equal [ 1.0; 0.9; 0.8; 0.7; 0.6; 0.5; 0.3999999999999999; 0.29999999999999993; 0.19999999999999996; 0.09999999999999998; 0.0 ]
+
+[<Fact>]
+let ``test Float ranges handle steps that do not divide the interval`` () =
+    [ 0.0 .. 0.3 .. 1.0 ] |> equal [ 0.0; 0.3; 0.6; 0.8999999999999999 ]
+    seq { 0.0 .. 0.1 .. 1e10 } |> Seq.item 10 |> equal 0.9999999999999999
+    seq { 1e16 .. 1.0 .. 1e16 + 10.0 } |> Seq.length |> equal 11
+    [ -1.7e308 .. 1.3e308 .. 1.7e308 ] |> equal [ -1.7e308; -3.9999999999999984e307; 9.000000000000002e307 ]
+
+[<Fact>]
+let ``test Float ranges handle NaN and infinity like .NET`` () =
+    raisedExceptionType (fun () -> seq { nan .. 1.0 .. 2.0 } |> Seq.toList) |> equal "ArgumentException"
+    raisedExceptionType (fun () -> seq { 0.0 .. nan .. 2.0 } |> Seq.toList) |> equal "ArgumentException"
+    raisedExceptionType (fun () -> seq { 0.0 .. 1.0 .. nan } |> Seq.toList) |> equal "ArgumentException"
+    seq { 0.0 .. infinity .. infinity } |> Seq.toList |> equal [ 0.0; infinity ]
+    seq { -infinity .. 1.0 .. 0.0 } |> Seq.toList |> equal [ -infinity ]
+    seq { infinity .. 1.0 .. infinity } |> Seq.toList |> equal [ infinity ]
+
+[<Fact>]
+let ``test Float ranges check their arguments when enumerated`` () =
+    let zeroStep = seq { 1.0 .. 0.0 .. 2.0 }
+    let zeroStep32 = seq { 1.0f .. 0.0f .. 2.0f }
+    raisedExceptionType (fun () -> Seq.toList zeroStep) |> equal "ArgumentException"
+    raisedExceptionType (fun () -> Seq.toList zeroStep32) |> equal "ArgumentException"
+    raisedExceptionType (fun () -> seq { 1 .. 0 .. 2 }) |> equal "ArgumentException"
+
+[<Fact>]
+let ``test Float32 ranges with a step have the same elements as .NET`` () =
+    [ 0.5f .. 0.05f .. 1.5f ]
+    |> equal
+        [ 0.5f; 0.55f; 0.6f; 0.65f; 0.7f; 0.75f; 0.8f; 0.85f; 0.9f; 0.95000005f; 1.0f
+          1.05f; 1.1f; 1.1500001f; 1.2f; 1.25f; 1.3f; 1.35f; 1.4000001f; 1.45f; 1.5f ]
+    seq { 16777216f .. 1f .. 16777226f } |> Seq.toList
+    |> equal [ 16777216f; 16777216f; 16777218f; 16777220f; 16777220f; 16777220f; 16777222f; 16777224f; 16777224f; 16777224f; 16777226f ]
+
+[<Fact>]
+let ``test Integer ranges stop at the bounds of their type`` () =
+    seq { 2147483645 .. System.Int32.MaxValue } |> Seq.truncate 10 |> Seq.toList
+    |> equal [ 2147483645; 2147483646; 2147483647 ]
+    seq { -2147483646 .. -1 .. System.Int32.MinValue } |> Seq.truncate 10 |> Seq.toList
+    |> equal [ -2147483646; -2147483647; -2147483648 ]
+    seq { 0u .. 3000000000u .. 4294967295u } |> Seq.truncate 10 |> Seq.toList |> equal [ 0u; 3000000000u ]
+    seq { System.Int64.MaxValue - 2L .. System.Int64.MaxValue } |> Seq.truncate 10 |> Seq.toList
+    |> equal [ 9223372036854775805L; 9223372036854775806L; 9223372036854775807L ]
+    seq { System.Int64.MinValue + 2L .. -1L .. System.Int64.MinValue } |> Seq.truncate 10 |> Seq.toList
+    |> equal [ -9223372036854775806L; -9223372036854775807L; -9223372036854775808L ]
+    seq { 0UL .. 6000000000000000000UL .. System.UInt64.MaxValue } |> Seq.truncate 10 |> Seq.toList
+    |> equal [ 0UL; 6000000000000000000UL; 12000000000000000000UL; 18000000000000000000UL ]
+
+[<Fact>]
+let ``test for loops over integer ranges stop at the bounds of their type`` () =
+    let count32 (start: int) (step: int) (stop: int) =
+        let mutable count = 0
+        for _ in start .. step .. stop do
+            count <- count + 1
+            if count > 10 then failwith "The range did not stop"
+        count
+    let count64 (start: int64) (stop: int64) =
+        let mutable count = 0
+        for _ in start .. stop do
+            count <- count + 1
+            if count > 10 then failwith "The range did not stop"
+        count
+    count32 2147483640 3 System.Int32.MaxValue |> equal 3
+    count32 -2147483640 -3 System.Int32.MinValue |> equal 3
+    count64 (System.Int64.MaxValue - 2L) System.Int64.MaxValue |> equal 3
 
 [<Fact>]
 let ``test Seq.init, Seq.replicate and Seq.take reject a negative count when called`` () =
