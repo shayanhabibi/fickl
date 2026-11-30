@@ -17,6 +17,10 @@ on:
         description: Publish to NuGet and create the GitHub release
         type: boolean
         default: false
+      resume:
+        description: Rebuild the existing version tag and finish its NuGet uploads
+        type: boolean
+        default: false
       benchmark:
         description: Benchmark against the latest Fable
         type: boolean
@@ -63,8 +67,25 @@ jobs:
           components: rustfmt
 
       # Pack first: the NuGet key from trusted publishing lasts an hour, the runtime library builds take a while
+      - name: Select original release source for recovery
+        if: inputs.resume
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(dotnet msbuild src/Fable.Cli/Fable.Cli.fsproj -getProperty:FicklVersion)
+          tag="v$version"
+          gh release view "$tag" --json tagName --jq .tagName
+          git fetch --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          git switch --detach "$tag"
+
       - name: Build and validate packages
         run: dotnet run --project src/Fickl.Build -- publish --pack-only
+
+      - name: Restore the release driver after rebuilding the tag
+        if: inputs.resume
+        run: git switch --detach "$GITHUB_SHA"
 
       # Also on failure, so a package that fails validation can be inspected
       - uses: actions/upload-artifact@v7.0.2
@@ -85,7 +106,7 @@ jobs:
 
       - name: Publish to NuGet and create the GitHub release
         if: env.PUBLISH == 'true'
-        run: dotnet run --project src/Fickl.Build -- publish --packed --github-release
+        run: dotnet run --project src/Fickl.Build -- publish --packed ${{ inputs.resume && '--resume' || '--github-release' }}
         env:
           FICKL_NUGET_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
           GH_TOKEN: ${{ github.token }}

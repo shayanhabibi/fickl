@@ -5,6 +5,7 @@ open System
 open System.Diagnostics
 open System.IO
 open System.IO.Compression
+open System.Net.Http
 open System.Xml.Linq
 open Partas.Build
 open Fickl.Build.Forwarded
@@ -121,6 +122,10 @@ let publish =
         |> Input.description
             "Validate and publish the packages a previous --pack-only run left in temp/release-<version>"
 
+    let resume =
+        Input.option<bool> "--resume"
+        |> Input.description "Skip indexed NuGet packages and retry their symbol packages when present"
+
     let githubRelease =
         Input.option<bool> "--github-release"
         |> Input.description "After publishing, create the GitHub release v<version> with generated notes (needs gh)"
@@ -131,6 +136,7 @@ let publish =
         input {
             let! packOnly = packOnly
             and! packed = packed
+            and! resume = resume
             and! githubRelease = githubRelease
 
             return
@@ -284,27 +290,51 @@ let publish =
                                 )
 
                         if not packOnly then
-                            for path in packages do
-                                printfn $"Publishing {Path.GetFileName path}"
+                            use client = new HttpClient()
 
-                                runDotnet
-                                    [
-                                        "nuget"
-                                        "push"
-                                        path
-                                        "--source"
-                                        "https://api.nuget.org/v3/index.json"
-                                        "--api-key"
-                                        key
-                                        "--skip-duplicate"
-                                        // Compiler uses embedded symbols, so its generated snupkg has no PDBs.
-                                        if
-                                            Path
-                                                .GetFileName(path)
-                                                .StartsWith("Fickl.Compiler.", StringComparison.Ordinal)
-                                        then
-                                            "--no-symbols"
-                                    ]
+                            for id, path in List.zip packageIds packages do
+                                let hasSymbols =
+                                    id <> "Fickl.Compiler" && File.Exists(Path.ChangeExtension(path, ".snupkg"))
+
+                                let indexed =
+                                    resume
+                                    && (let name = id.ToLowerInvariant()
+                                        let version = releaseVersion.ToLowerInvariant()
+
+                                        let url =
+                                            $"https://api.nuget.org/v3-flatcontainer/{name}/{version}/{name}.{version}.nupkg"
+
+                                        use request = new HttpRequestMessage(HttpMethod.Head, url)
+                                        use response = client.Send request
+                                        response.IsSuccessStatusCode)
+
+                                if indexed then
+                                    printfn $"Already published {id} {releaseVersion}"
+
+                                if not indexed || hasSymbols then
+                                    let upload =
+                                        if indexed then
+                                            Path.ChangeExtension(path, ".snupkg")
+                                        else
+                                            path
+
+                                    printfn $"Publishing {Path.GetFileName upload}"
+
+                                    runDotnet
+                                        [
+                                            "nuget"
+                                            "push"
+                                            upload
+                                            "--source"
+                                            "https://api.nuget.org/v3/index.json"
+                                            "--api-key"
+                                            key
+                                            "--timeout"
+                                            "1800"
+                                            "--skip-duplicate"
+                                            if not hasSymbols then
+                                                "--no-symbols"
+                                        ]
 
                         printfn $"Validated {packages.Length} packages and {archives.Length} archives in {output}"
                         0
