@@ -44,6 +44,64 @@ let tests =
             let assembly = System.Reflection.Assembly.Load "Fable.AST, Version=5.1.0.0, Culture=neutral, PublicKeyToken=null"
             assembly.GetType("Fable.AST.Fable.Expr", throwOnError = true) |> equal typeof<Fable.AST.Fable.Expr>
 
+        testCase "Native union case metadata shares its Fable plugin object" <| fun _ ->
+            let compiled = Some(Fickl.AST.CompiledValue.Integer 42)
+            let native =
+                { new Fickl.AST.UnionCase() with
+                    override _.Name = "A"
+                    override _.FullName = "Test.A"
+                    override _.CompiledName = None
+                    override _.UnionCaseFields = []
+                    override _.Attributes = Seq.empty
+                    override _.CompiledValue = compiled
+                }
+
+            let legacy = native :> Fable.AST.Fable.UnionCase
+            Object.ReferenceEquals(native, legacy) |> equal true
+            Fickl.AST.UnionCase.compiledValue legacy |> equal compiled
+
+            let pluginCase =
+                { new Fable.AST.Fable.UnionCase with
+                    member _.Name = "B"
+                    member _.FullName = "Plugin.B"
+                    member _.CompiledName = None
+                    member _.UnionCaseFields = []
+                }
+
+            Fickl.AST.UnionCase.compiledValue pluginCase |> equal None
+            Fickl.AST.UnionCase.attributes pluginCase |> Seq.isEmpty |> equal true
+
+        testCase "Plugin rewrites preserve native aliases and share the executable declarations" <| fun _ ->
+            let action body = Fable.AST.Fable.ActionDeclaration { Body = body; UsedNames = Set.empty }
+            let source = action (Fable.AST.Fable.Value(Fable.AST.Fable.UnitConstant, None))
+            let replacement = action (Fable.AST.Fable.Value(Fable.AST.Fable.StringConstant "changed", None))
+            let alias name : Fickl.AST.TypeAliasDecl =
+                { Name = name; TypeParameters = []; AliasedType = Fable.AST.Fable.String; IsPublic = true; XmlDoc = None }
+
+            let declarations = [ source ]
+            let file = Fickl.AST.File(declarations, Set.empty, [ 0, alias "A"; 0, alias "B"; 1, alias "C" ])
+            let pluginFile = file :> Fable.AST.Fable.File
+            Object.ReferenceEquals(file, pluginFile) |> equal true
+            Object.ReferenceEquals(declarations, pluginFile.Declarations) |> equal true
+
+            for invalid in [ [ -1 ]; [ 2 ]; [ 1; 0 ] ] do
+                let aliases = invalid |> List.map (fun index -> index, alias "Invalid")
+                let rejected =
+                    try
+                        Fickl.AST.File(declarations, Set.empty, aliases) |> ignore
+                        false
+                    with :? ArgumentException -> true
+                equal true rejected
+
+            let rewritten = Fickl.AST.File.mapDeclarations (fun _ -> replacement) pluginFile
+            let render decl = [ if Object.ReferenceEquals(decl, replacement) then "rewritten" else "prefix" ]
+            let renderFile f = Fickl.AST.File.collectDeclarations render (fun a -> [ a.Name ]) f
+            renderFile rewritten |> equal [ "A"; "B"; "rewritten"; "C" ]
+            Fickl.AST.File.prependDeclarations [ source ] Set.empty rewritten
+            |> renderFile |> equal [ "prefix"; "A"; "B"; "rewritten"; "C" ]
+            Fickl.AST.File([], Set.empty, [ 0, alias "Only" ]) |> renderFile |> equal [ "Only" ]
+            Fable.AST.Fable.File(declarations) |> renderFile |> equal [ "prefix" ]
+
         // The goal of this test is to act as a safe guard for us, so we remember to add
         // warning code to the knownCodes list.
         testCase "knownCodes lists every warning the registry can produce" <| fun _ ->

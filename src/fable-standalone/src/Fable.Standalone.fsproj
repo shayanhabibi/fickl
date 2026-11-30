@@ -19,6 +19,8 @@
     <Compile Include="../../Fable.AST/Common.fs" />
     <Compile Include="../../Fable.AST/Fable.fs" />
     <Compile Include="../../Fable.AST/Plugins.fs" />
+    <Compile Include="../../Fickl.AST/UnionCase.fs" />
+    <Compile Include="../../Fickl.AST/File.fs" />
 
     <!-- Fable.Transforms -->
     <Compile Include="../../Fable.Transforms/Global/Fable.Core.fs" />

@@ -32,7 +32,7 @@
     <Compile Include="State.fs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../Fable.AST/Fable.AST.fsproj" />
+    <ProjectReference Include="../Fickl.AST/Fickl.AST.fsproj" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="../../lib/fcs/FSharp.Core.dll" />

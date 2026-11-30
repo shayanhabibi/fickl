@@ -709,7 +709,7 @@ module Reflection =
                 | None, Some name, _ -> Expression.stringLiteral name
                 | None, None, Some value -> Expression.Literal value
                 | None, None, None ->
-                    match Util.tryFindAnyAttribute [ Atts.emitAttr ] uci.Attributes with
+                    match Util.tryFindAnyAttribute [ Atts.emitAttr ] (Fickl.AST.UnionCase.attributes uci) with
                     | Some(_, (:? string as macro) :: _) -> Util.emitExpression None macro []
                     | _ -> Naming.applyCaseRule rule uci.Name |> Expression.stringLiteral
             )
@@ -1545,16 +1545,12 @@ module Annotation =
 
     /// The literal type of a union case's `[<CompiledValue>]`, which is the value emitted for the case
     let tryCompiledValueLiteral (uci: Fable.UnionCase) =
-        uci.Attributes
-        |> Seq.tryFind (fun att -> att.Entity.FullName = Atts.compiledValue)
-        |> Option.bind (fun att ->
-            match att.ConstructorArgs with
-            | (:? int as value) :: _ -> Literal.numericLiteral (float value) |> Some
-            | (:? float as value) :: _ -> Literal.numericLiteral value |> Some
-            | (:? bool as value) :: _ -> Literal.booleanLiteral value |> Some
-            | (:? Enum as value) :: _ when Enum.GetUnderlyingType(value.GetType()) = typeof<int> ->
-                Literal.numericLiteral (float (box value :?> int)) |> Some
-            | _ -> None
+        Fickl.AST.UnionCase.compiledValue uci
+        |> Option.map (
+            function
+            | Fickl.AST.CompiledValue.Integer value -> Literal.numericLiteral (float value)
+            | Fickl.AST.CompiledValue.Float value -> Literal.numericLiteral value
+            | Fickl.AST.CompiledValue.Boolean value -> Literal.booleanLiteral value
         )
 
     let makeStringEnumTypeAnnotation (ent: Fable.Entity) (attArgs: obj list) =
@@ -1569,7 +1565,7 @@ module Annotation =
             match uci.CompiledName, tryCompiledValueLiteral uci with
             | Some name, _ -> Literal.stringLiteral name |> LiteralTypeAnnotation
             | None, Some value -> LiteralTypeAnnotation value
-            | None, None when Util.hasAttribute Atts.emitAttr uci.Attributes -> AnyTypeAnnotation
+            | None, None when Util.hasAttribute Atts.emitAttr (Fickl.AST.UnionCase.attributes uci) -> AnyTypeAnnotation
             | None, None ->
                 Naming.applyCaseRule rule uci.Name
                 |> Literal.stringLiteral
@@ -4826,6 +4822,12 @@ but thanks to the optimisation done below we get
         | Some e -> e
         | None ->
             match callInfo.MemberRef |> Option.bind com.TryGetMember with
+            | Some(FSharp2Fable.Util.MissingErasedConstructor com name) ->
+                $"Cannot call the constructor of %s{name} because the type is erased and has no constructor at runtime. "
+                + "Bind the constructor to native code with [<Emit>], or the type with [<Global>] or [<Import>], or remove [<Erase>]."
+                |> addError com [] range
+
+                Expression.nullLiteral ()
             | Some memberInfo when hasAttribute Atts.jsxComponent memberInfo.Attributes ->
                 transformJsxCall com ctx callee callInfo.Args memberInfo
             | memberInfo ->
@@ -8675,6 +8677,18 @@ but thanks to the optimisation done below we get
                     |> Some
         | _ -> None
 
+    let transformTypeAlias (com: IBabelCompiler) ctx (alias: Fickl.AST.TypeAliasDecl) =
+        if com.IsTypeScript then
+            TypeAliasDeclaration(
+                alias.Name,
+                makeTypeParamDecl com ctx alias.TypeParameters,
+                makeTypeAnnotation com ctx alias.AliasedType
+            )
+            |> asModuleDeclaration alias.IsPublic
+            |> List.singleton
+        else
+            []
+
     let rec transformDeclaration (com: IBabelCompiler) ctx decl =
         let withCurrentScope ctx (usedNames: Set<string>) f =
             let ctx =
@@ -8692,22 +8706,6 @@ but thanks to the optimisation done below we get
         | Fable.ActionDeclaration decl ->
             withCurrentScope ctx decl.UsedNames
             <| fun ctx -> transformAction com ctx decl.Body
-
-        // fickl: an F# type abbreviation, which only TypeScript declares
-        | Fable.MemberDeclaration decl when List.contains FSharp2Fable.Util.TsTypeAlias.Tag decl.Tags ->
-            match decl.MemberRef with
-            | Fable.GeneratedMemberRef(Fable.GeneratedFunction info) when com.IsTypeScript ->
-                let isPublic =
-                    not (List.contains FSharp2Fable.Util.TsTypeAlias.PrivateTag decl.Tags)
-
-                TypeAliasDeclaration(
-                    decl.Name,
-                    makeTypeParamDecl com ctx info.ParamTypes,
-                    makeTypeAnnotation com ctx info.ReturnType
-                )
-                |> asModuleDeclaration isPublic
-                |> List.singleton
-            | _ -> []
 
         | Fable.MemberDeclaration decl ->
             withCurrentScope ctx decl.UsedNames
@@ -9297,7 +9295,7 @@ module StaticFieldInits =
             )
 
         if Array.isEmpty candidates then
-            List.ofArray declarations, Map.empty
+            Set.empty, Map.empty
         else
             let roots = Dictionary<string, Root>()
 
@@ -9362,14 +9360,7 @@ module StaticFieldInits =
                 )
                 |> Map.ofArray
 
-            let declarations =
-                declarations
-                |> Array.indexed
-                |> Array.filter (fun (index, _) -> not (folded.Contains index))
-                |> Array.map snd
-                |> List.ofArray
-
-            declarations, plans
+            Set.ofSeq folded, plans
 
 /// fickl: a copy-and-update, `{ r with X = 1 }`, is a constructor call that reads every other field from the source,
 /// so each copy of a record with many fields repeats all its field names (#304). A file that copies a record often
@@ -9911,9 +9902,30 @@ module Compiler =
 
         registerSymbolKeys file.Declarations
 
-        let declarations, staticFieldPlans = StaticFieldInits.plan com file.Declarations
+        let folded, staticFieldPlans = StaticFieldInits.plan com file.Declarations
         let ctx = { ctx with NativeStaticFields = staticFieldPlans }
-        let rootDecls = List.collect (transformDeclaration com ctx) declarations
+
+        let emitDecl =
+            let emit = transformDeclaration com ctx
+
+            if Set.isEmpty folded then
+                emit
+            else
+                let mutable index = -1
+
+                fun decl ->
+                    index <- index + 1
+
+                    if Set.contains index folded then
+                        []
+                    else
+                        emit decl
+
+        let rootDecls =
+            if com.IsTypeScript then
+                Fickl.AST.File.collectDeclarations emitDecl (transformTypeAlias com ctx) file
+            else
+                List.collect emitDecl file.Declarations
 
         // fickl: --nativeErrors switches the library's Exception to a native Error before this file's code runs
         let rootDecls =

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Description>Native Fickl AST and views for Fable compiler plugins</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="UnionCase.fs" />
+    <Compile Include="File.fs" />
+    <PackageReference Include="Fable.AST" Version="5.1.0" />
+  </ItemGroup>
+</Project>

@@ -214,8 +214,18 @@ let private compileCaseWith (extraArgs: string array) (testCaseDir: string) =
             else
                 [||]
 
+        let declarations = Directory.GetFiles(testCaseDir, "*.d.ts.expected")
+
+        let declarationOutput (expected: string) =
+            expected.Substring(0, expected.Length - ".d.ts.expected".Length) + ".jsx.actual.d.ts"
+
+        for expected in declarations do
+            File.Delete(declarationOutput expected)
+
         let outputArgs =
-            if Directory.GetFileSystemEntries(testCaseDir, "*.ts.expected") |> Array.isEmpty then
+            if declarations.Length > 0 then
+                [| "--declaration"; "-e"; ".jsx.actual" |]
+            elif Directory.GetFileSystemEntries(testCaseDir, "*.ts.expected") |> Array.isEmpty then
                 [| "-e"; ".jsx.actual" |]
             else
                 [| "--lang"; "ts"; "-e"; ".ts.actual" |]
@@ -233,6 +243,9 @@ let private compileCaseWith (extraArgs: string array) (testCaseDir: string) =
             |> Fable.Cli.Entry.main
 
         Expect.equal exitCode 0 "Expected exit code to be 0"
+
+        for expected in declarations do
+            File.Move(declarationOutput expected, Path.ChangeExtension(expected, ".actual"))
 
         let normalize content =
             Regex.Replace(content, @"(/fable-library-(?:js|ts))[^/]+", "$1")
@@ -272,12 +285,15 @@ let tests =
     |> Seq.map (fun testCaseDir ->
         let test = testCaseAsync testCaseDir (compileCase testCaseDir)
 
-        // Compiler.CheckNulls is process-wide.
+        // Nullness checking and declaration emission are process-wide.
         let enablesCheckNulls =
             Directory.GetFiles(testCaseDir, "*.fsproj")
             |> Array.exists (fun project -> File.ReadAllText(project).Contains("<Nullable>enable</Nullable>"))
 
-        if enablesCheckNulls then testSequenced test else test)
+        if enablesCheckNulls || Directory.GetFiles(testCaseDir, "*.d.ts.expected").Length > 0 then
+            testSequenced test
+        else
+            test)
     |> Seq.toList
     |> List.append
         [

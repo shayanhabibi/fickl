@@ -24,7 +24,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="../Fable.AST/Fable.AST.fsproj" />
+        <ProjectReference Include="../Fickl.AST/Fickl.AST.fsproj" />
         <ProjectReference Include="../Fable.Transforms/Fable.Transforms.fsproj" PrivateAssets="all" />
         <ProjectReference Include="../Fable.Transforms/Babel/Fable.Transforms.Babel.fsproj" PrivateAssets="all" />
     </ItemGroup>

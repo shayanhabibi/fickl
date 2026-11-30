@@ -81,7 +81,7 @@ let private transformStringEnumAsAtom (rule: Fable.Core.CaseRules) (unionCase: F
 
         Fable.Emit(emitInfo, Fable.Any, None)
 
-    match FsUnionCase.CompiledName unionCase, FsUnionCase.CompiledValue unionCase with
+    match FsUnionCase.GetCompiledName unionCase, FsUnionCase.GetCompiledValue unionCase with
     | Some name, _ -> atom name
     | _, Some _ -> transformStringEnum rule unionCase
     | None, None ->
@@ -192,7 +192,7 @@ let private transformNewUnion
         let inlined = inlinedInterface com ctx r tdef unionCase
 
         let tagExpr =
-            match FsUnionCase.CompiledValue unionCase with
+            match FsUnionCase.GetCompiledValue unionCase with
             | None -> transformStringEnum rule unionCase
             | Some(CompiledValue.Integer i) -> makeIntConst i
             | Some(CompiledValue.Float f) -> makeFloatConst f
@@ -1037,7 +1037,7 @@ let private transformUnionCaseTest
 
         | TypeScriptTaggedUnion(tdef, _, tagName, rule) ->
             let value =
-                match FsUnionCase.CompiledValue unionCase with
+                match FsUnionCase.GetCompiledValue unionCase with
                 | None -> transformStringEnum rule unionCase
                 | Some(CompiledValue.Integer i) -> makeIntConst i
                 | Some(CompiledValue.Float f) -> makeFloatConst f
@@ -2297,13 +2297,7 @@ let private transformExpr (com: IFableCompiler) (ctx: Context) appliedGenArgs fs
             let typ = makeType ctx.GenericArgs fsExpr.Type
             let r = makeRangeFrom fsExpr
 
-            match tryErasedClassOfMissingConstructor com memb with
-            | Some ent when not ctx.CapturingQuotation ->
-                return
-                    $"Cannot call the constructor of %s{ent.DisplayName} because the type is erased and has no constructor at runtime. "
-                    + "Bind the constructor to native code with [<Emit>], or the type with [<Global>] or [<Import>], or remove [<Erase>]."
-                    |> addErrorAndReturnNull com ctx.InlinePath r
-            | _ -> return makeCallFrom com ctx r typ genArgs None args memb
+            return makeCallFrom com ctx r typ genArgs None args memb
 
         // An explicit constructor followed by more code: `new(...) as x = { Field = ... } then ...`. F# writes it as the
         // System.Object constructor call, the object construction (a NewRecord of the class), then the `as x`
@@ -3307,17 +3301,6 @@ let private isIgnoredLeafEntity (com: Compiler) (ent: FSharpEntity) =
     || ent.Attributes
        |> hasAttrib "Microsoft.FSharp.Core.MeasureAnnotatedAbbreviationAttribute"
 
-let rec private getTypeAliasNames (com: Compiler) decls : Set<string> =
-    decls
-    |> List.map (
-        function
-        | FSharpImplementationFileDeclaration.Entity(ent, []) when TsTypeAlias.isTypeAlias com ent ->
-            Set.singleton (TsTypeAlias.declarationName com ent)
-        | FSharpImplementationFileDeclaration.Entity(_, sub) -> getTypeAliasNames com sub
-        | _ -> Set.empty
-    )
-    |> Set.unionMany
-
 // In case this is a recursive module, do a first pass to get all entity and member names
 let rec private getUsedRootNames (com: Compiler) (usedNames: Set<string>) decls =
     (usedNames, decls)
@@ -3421,7 +3404,7 @@ let private warnDuplicateCompiledNames (com: FableCompiler) ctx (ent: FSharpEnti
         match getUnionPattern (ent.AsType()) uci with
         | StringEnum(_, rule) -> stringEnumName rule
         | ErasedUnion(_, _, rule) when uci.Fields.Count = 0 -> stringEnumName rule
-        | DiscriminatedUnion _ -> FsUnionCase.CompiledName uci |> Option.defaultValue uci.Name |> Some
+        | DiscriminatedUnion _ -> FsUnionCase.GetCompiledName uci |> Option.defaultValue uci.Name |> Some
         // TypeScriptTaggedUnion cases sharing a tag are supported and checked separately
         | _ -> None
 
@@ -3776,9 +3759,14 @@ let private attachStructuredFormatDisplay (com: FableCompiler) (ctx: Context) (f
                     }
             )
 
-let rec private transformDeclarations (com: FableCompiler) ctx fsDecls =
+let rec private transformDeclarations
+    (com: FableCompiler)
+    (decls: ResizeArray<Fable.Declaration>)
+    (aliases: ResizeArray<int * Fickl.AST.TypeAliasDecl>)
+    ctx
     fsDecls
-    |> List.collect (fun fsDecl ->
+    =
+    for fsDecl in fsDecls do
         match fsDecl with
         | FSharpImplementationFileDeclaration.Entity(fsEnt, sub) ->
             // fickl: an InitAction of the module, such as a top-level loop, follows its [<BoundsChecks>]
@@ -3858,9 +3846,8 @@ let rec private transformDeclarations (com: FableCompiler) ctx fsDecls =
             match sub with
             | [] when TsTypeAlias.isTypeAlias (com :> Compiler) fsEnt ->
                 TsTypeAlias.tryDeclaration (com :> Compiler) fsEnt
-                |> Option.map Fable.MemberDeclaration
-                |> Option.toList
-            | [] when isIgnoredLeafEntity (com :> Compiler) fsEnt -> []
+                |> Option.iter (fun alias -> aliases.Add(decls.Count, alias))
+            | [] when isIgnoredLeafEntity (com :> Compiler) fsEnt -> ()
             | [] ->
                 let entRef = FsEnt.Ref fsEnt
                 let ent = (com :> Compiler).GetEntity(entRef)
@@ -3871,19 +3858,19 @@ let rec private transformDeclarations (com: FableCompiler) ctx fsDecls =
                      && (com :> Compiler).Options.Language <> Python)
                     || isGlobalOrImportedEntity ent
                 then
-                    []
+                    ()
                 else
                     // If the file is empty F# creates a class for the module, but Fable clears the name
                     // because it matches the root module so it becomes invalid JS, see #2350
                     match getEntityDeclarationName com entRef with
-                    | s when System.String.IsNullOrEmpty(s) -> []
+                    | s when System.String.IsNullOrEmpty(s) -> ()
                     | name ->
                         match (com :> Compiler).Options.Language with
                         | JavaScript
                         | TypeScript -> attachStructuredFormatDisplay com ctx fsEnt
                         | _ -> ()
 
-                        [
+                        decls.Add(
                             Fable.ClassDeclaration
                                 {
                                     Name = name
@@ -3895,11 +3882,14 @@ let rec private transformDeclarations (com: FableCompiler) ctx fsDecls =
                                     XmlDoc = tryGetXmlDoc fsEnt.XmlDoc
                                 }
 
-                            // Read by the reflection info of the union, see Fable2Babel
-                            if hasConstructibleCaseAttributes com ent then
-                                let name = name + caseAttributesSuffix
-                                let body, usedNames = makeCaseAttributes com ctx fsEnt
+                        )
 
+                        // Read by the reflection info of the union, see Fable2Babel
+                        if hasConstructibleCaseAttributes com ent then
+                            let name = name + caseAttributesSuffix
+                            let body, usedNames = makeCaseAttributes com ctx fsEnt
+
+                            decls.Add(
                                 Fable.MemberDeclaration
                                     {
                                         Name = name
@@ -3913,39 +3903,39 @@ let rec private transformDeclarations (com: FableCompiler) ctx fsDecls =
                                         Tags = Fable.Tags.empty
                                         XmlDoc = None
                                     }
-                        ]
+                            )
             // This adds modules in the AST for languages that support them (like Rust)
             | sub when
                 (fsEnt.IsFSharpModule || fsEnt.IsNamespace)
                 && (com :> Compiler).Options.Language = Rust
                 ->
                 let entRef = FsEnt.Ref fsEnt
-                let members = transformDeclarations com ctx sub
+                let members = ResizeArray<Fable.Declaration>()
+                transformDeclarations com members aliases ctx sub
 
-                [
+                decls.Add(
                     Fable.ModuleDeclaration
                         {
                             Name = fsEnt.CompiledName
                             Entity = entRef
-                            Members = members
+                            Members = List.ofSeq members
                             XmlDoc = tryGetXmlDoc fsEnt.XmlDoc
                         }
-                ]
-            | sub -> transformDeclarations com ctx sub
+                )
+            | sub -> transformDeclarations com decls aliases ctx sub
         | FSharpImplementationFileDeclaration.MemberOrFunctionOrValue(memb, args, body) ->
-            transformMemberDecl com ctx memb args body
+            decls.AddRange(transformMemberDecl com ctx memb args body)
         | FSharpImplementationFileDeclaration.InitAction fe ->
             let ctx = { ctx with UsedNamesInDeclarationScope = HashSet() }
             let e = transformExpr com ctx [] fe |> run
 
-            [
+            decls.Add(
                 Fable.ActionDeclaration
                     {
                         Body = e
                         UsedNames = set ctx.UsedNamesInDeclarationScope
                     }
-            ]
-    )
+            )
 
 let rec getRootFSharpEntities (declarations: FSharpImplementationFileDeclaration list) =
     let rec getRootFSharpEntitiesInner decl =
@@ -4743,17 +4733,18 @@ let transformFile (com: Compiler) =
     let ctx =
         { Context.Create(usedRootNames) with BoundsChecked = isBoundsCheckedFile com com.CurrentFile }
 
-    // fickl: TypeScript declares a type alias for an abbreviation, so imports are named around it. A value can
-    // share the alias's name, as the two live in different namespaces, so this is not checked for duplicates
-    let usedRootNames =
-        if com.Options.Language = TypeScript then
-            Set.union usedRootNames (getTypeAliasNames com declarations)
+    let com = FableCompiler(com)
+
+    let declarationsOut = ResizeArray<Fable.Declaration>()
+    let aliases = ResizeArray<int * Fickl.AST.TypeAliasDecl>()
+    transformDeclarations com declarationsOut aliases ctx declarations
+    let rootDecls = declarationsOut |> Seq.mapToList (attachClassMembers com)
+
+    let rootNames =
+        if (com :> Compiler).Options.Language = TypeScript then
+            (usedRootNames, aliases)
+            ||> Seq.fold (fun names (_, alias) -> Set.add alias.Name names)
         else
             usedRootNames
 
-    let com = FableCompiler(com)
-
-    let rootDecls =
-        transformDeclarations com ctx declarations |> List.map (attachClassMembers com)
-
-    Fable.File(rootDecls, usedRootNames)
+    Fickl.AST.File(rootDecls, rootNames, List.ofSeq aliases) :> Fable.File

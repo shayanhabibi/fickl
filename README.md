@@ -74,7 +74,7 @@ remove claims of behaviour differences.
 * Improving runtime semantics to match .NET
 * Improving runtime performance of generated javascript and standard library ops
 * Covering TS type interop gaps
-* Keep Fable compatibility in Fable.AST while improving the capability of plugins via something like Fickl.AST
+* Keep compatibility with Fable plugins and expose Fickl-specific compiler nodes through [Fickl.AST](src/Fickl.AST/README.md)
 * Finding bugs and edge cases
 * Closing compiler and JS/TS issues
 

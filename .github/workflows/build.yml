@@ -399,7 +399,7 @@ jobs:
       matrix:
         project:
           [
-            "src/Fable.AST/Fable.AST.fsproj",
+            "src/Fickl.AST/Fickl.AST.fsproj",
             "src/Fable.Transforms/Rust/AST/Rust.AST.fsproj",
             "src/Fable.Transforms/Fable.Transforms.fsproj",
             "src/Fable.Compiler/Fable.Compiler.fsproj",

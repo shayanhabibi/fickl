@@ -1,0 +1,10 @@
+
+
+export function Greeting(name) {
+    return <div class="greeting">
+        <span>
+            {name}
+        </span>
+    </div>;
+}
+

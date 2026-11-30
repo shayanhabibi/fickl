@@ -7,7 +7,7 @@ let root = Path.Resolve()
 
 module ProjectDir =
 
-    let fableAst = Path.Resolve("src", "Fable.AST")
+    let fableAst = Path.Resolve("src", "Fickl.AST")
     let fableCore = Path.Resolve("src", "Fable.Core")
     let fableCli = Path.Resolve("src", "Fable.Cli")
     let fablePublishUtils = Path.Resolve("src", "Fable.PublishUtils")
@@ -25,7 +25,7 @@ module Fsproj =
     let fableCli = Path.Combine(ProjectDir.fableCli, "Fable.Cli.fsproj")
     let fableCore = Path.Combine(ProjectDir.fableCore, "Fable.Core.fsproj")
     let fableCompiler = Path.Combine(ProjectDir.fableCompiler, "Fable.Compiler.fsproj")
-    let fableAst = Path.Combine(ProjectDir.fableAst, "Fable.AST.fsproj")
+    let fableAst = Path.Combine(ProjectDir.fableAst, "Fickl.AST.fsproj")
 
 module Changelog =
 

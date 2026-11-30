@@ -1109,7 +1109,8 @@ module AST =
 
         // Explicit annotations preserve selective inlining and tag injection for existing Fickl unions.
         hasAttribute ent.Attributes
-        || (ent.UnionCases |> List.exists (fun uci -> hasAttribute uci.Attributes))
+        || (ent.UnionCases
+            |> List.exists (fun uci -> hasAttribute (Fickl.AST.UnionCase.attributes uci)))
 
     /// <summary>Returns the interface type selected by InlineInterface, or an error when the case cannot inline.</summary>
     let tryInlinedInterface (com: Compiler) (ent: Entity) (uci: UnionCase) : Result<Type option, string> =
@@ -1120,7 +1121,7 @@ module AST =
                 || att.Entity.FullName = Atts.ficklInlineInterface
             )
 
-        let onCase = hasAtt uci.Attributes
+        let onCase = hasAtt (Fickl.AST.UnionCase.attributes uci)
 
         let isInterface =
             function
@@ -1146,7 +1147,7 @@ module AST =
                 | _ -> None
             )
 
-        tryRepresentation uci.Attributes
+        tryRepresentation (Fickl.AST.UnionCase.attributes uci)
         |> Option.orElseWith (fun () -> tryRepresentation ent.Attributes)
         |> Option.defaultValue 0
 

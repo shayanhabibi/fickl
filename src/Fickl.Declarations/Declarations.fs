@@ -595,7 +595,7 @@ let transformFile (com: Compiler) (jsProgram: Program) (file: Fable.File) : Prog
     let libraryPrefix = com.LibraryDir + "/"
     let com = typeScriptView com
 
-    let declarations = typeOnlyUnionDeclarations com @ file.Declarations
+    let prefix = typeOnlyUnionDeclarations com
 
     // A JavaScript compilation declares no interfaces or type-only unions, so their names are missing from
     // the root scope; imports must still be renamed around them, as in TypeScript output
@@ -604,13 +604,24 @@ let transformFile (com: Compiler) (jsProgram: Program) (file: Fable.File) : Prog
         |> List.collect (
             function
             | Fable.ClassDeclaration decl -> [ decl.Name ]
-            | Fable.MemberDeclaration decl when List.contains Util.TsTypeAlias.Tag decl.Tags -> [ decl.Name ]
             | Fable.ModuleDeclaration decl -> typeNames decl.Members
             | _ -> []
         )
 
     let file =
-        Fable.File(declarations, Set.union file.UsedNamesInRootScope (set (typeNames declarations)))
+        let aliasNames =
+            Fickl.AST.File.typeAliases file |> List.map (fun (_, alias) -> alias.Name)
+
+        let names =
+            Set.unionMany
+                [
+                    file.UsedNamesInRootScope
+                    set (typeNames prefix)
+                    set (typeNames file.Declarations)
+                    set aliasNames
+                ]
+
+        Fickl.AST.File.prependDeclarations prefix names file
 
     let (Program body) = Fable2Babel.Compiler.transformFile com file
 

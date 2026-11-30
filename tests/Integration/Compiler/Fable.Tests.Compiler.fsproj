@@ -11,7 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- <ProjectReference Include="../../src/Fable.Core/Fable.Core.fsproj" /> -->
-    <ProjectReference Include="../../../src/Fable.AST/Fable.AST.fsproj" />
+    <ProjectReference Include="../../../src/Fickl.AST/Fickl.AST.fsproj" />
     <ProjectReference Include="../../../src/Fable.Transforms/Fable.Transforms.fsproj" />
     <ProjectReference Include="../../../src/Fable.Cli/Fable.Cli.fsproj" />
     <Reference Include="../../../lib/fcs/FSharp.Compiler.Service.dll" />

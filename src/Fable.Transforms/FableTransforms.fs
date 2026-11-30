@@ -1433,7 +1433,4 @@ let rec transformDeclaration transformations (com: Compiler) file decl =
 let transformFile (com: Compiler) (file: Fable.AST.Fable.File) =
     let transformations = getTransformations com
 
-    let newDecls =
-        List.map (transformDeclaration transformations com file) file.Declarations
-
-    Fable.AST.Fable.File(newDecls, usedRootNames = file.UsedNamesInRootScope)
+    Fickl.AST.File.mapDeclarations (transformDeclaration transformations com file) file :> Fable.AST.Fable.File
