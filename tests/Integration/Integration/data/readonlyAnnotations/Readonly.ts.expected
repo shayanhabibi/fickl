@@ -48,8 +48,8 @@ export function lookup(d: IReadOnlyMap<string, int32>, key: string): int32 {
 
 export function draw(points: ReadonlyArray<Point>): float64 {
     let length = 0;
-    for (let i = 1, limit: int32 = (points.length - 1); i <= limit; i++) {
-        length = (length + Math.abs((points[i]).x - (points[(i - 1)]).x));
+    for (let i = 1, limit: int32 = ((points.length - 1) | 0); i <= limit; i++) {
+        length = (length + Math.abs((points[i]).x - (points[((i - 1) | 0)]).x));
     }
     return length;
 }

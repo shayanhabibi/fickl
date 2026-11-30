@@ -269,7 +269,15 @@ let private debugPipelinesTest name folder =
 
 let tests =
     Directory.EnumerateDirectories(data)
-    |> Seq.map (fun testCaseDir -> testCaseAsync testCaseDir (compileCase testCaseDir))
+    |> Seq.map (fun testCaseDir ->
+        let test = testCaseAsync testCaseDir (compileCase testCaseDir)
+
+        // Compiler.CheckNulls is process-wide.
+        let enablesCheckNulls =
+            Directory.GetFiles(testCaseDir, "*.fsproj")
+            |> Array.exists (fun project -> File.ReadAllText(project).Contains("<Nullable>enable</Nullable>"))
+
+        if enablesCheckNulls then testSequenced test else test)
     |> Seq.toList
     |> List.append
         [

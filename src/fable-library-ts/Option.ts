@@ -84,8 +84,11 @@ export function optionToString<T>(x: Option<T>, isValueOption: boolean, format?:
   return isValueOption ? inner : "Some(" + inner + ")";
 }
 
+// Compiled code tests for Some(null) by identity.
+export const someNull: any = Object.freeze(new Some(null));
+
 export function some<T>(x: T): Option<T> {
-  return x == null || x instanceof Some ? new Some(x) : x;
+  return x === null ? someNull : x === undefined || x instanceof Some ? new Some(x) : x;
 }
 
 export function ofNullable<T>(x: Nullable<T>): Option<T> {

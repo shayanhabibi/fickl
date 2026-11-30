@@ -487,7 +487,7 @@ type FsMemberFunctionOrValue(m: FSharpMemberOrFunctionOrValue) =
 type FsEnt(maybeAbbrevEnt: FSharpEntity) =
     let ent = Helpers.nonAbbreviatedDefinition maybeAbbrevEnt
 
-    let members = lazy (ent.TryGetMembersFunctionsAndValues())
+    let members = lazy (Helpers.getMembersFunctionsAndValues ent)
 
     static let tryArrayFullName (ent: FSharpEntity) =
         if ent.IsArrayType then
@@ -768,6 +768,33 @@ module Helpers =
                 ent
         else
             ent
+
+    // FCS returns the property symbols of an entity in an order that changes between runs
+    let getMembersFunctionsAndValues (ent: FSharpEntity) : FSharpMemberOrFunctionOrValue[] =
+        let members = ent.TryGetMembersFunctionsAndValues() |> Seq.toArray
+
+        let located =
+            members
+            |> Array.indexed
+            |> Array.choose (fun (i, m) ->
+                if m.IsProperty then
+                    (m :> FSharpSymbol).DeclarationLocation |> Option.map (fun r -> i, r, m)
+                else
+                    None
+            )
+
+        if located.Length > 1 then
+            let sorted =
+                located
+                |> Array.sortBy (fun (_, r, m) -> r.StartLine, r.StartColumn, m.CompiledName, m.IsInstanceMember)
+
+            located
+            |> Array.iteri (fun n (i, _, _) ->
+                let _, _, m = sorted[n]
+                members[i] <- m
+            )
+
+        members
 
     let rec nonAbbreviatedType (t: FSharpType) : FSharpType =
         let isSameType (t1: FSharpType) (t2: FSharpType) =
@@ -1076,6 +1103,9 @@ module Helpers =
     //      typ.TypeDefinition.DisplayName = "inref" ||
     //      typ.TypeDefinition.DisplayName = "outref")
 
+    let isInRefType (typ: FSharpType) =
+        typ.HasTypeDefinition && typ.TypeDefinition.DisplayName = "inref"
+
     let isByRefValue (value: FSharpMemberOrFunctionOrValue) =
         // Value type "this" is passed as inref, so it has to be excluded
         // (Note: the non-abbreviated type of inref and outref is byref)
@@ -1266,7 +1296,7 @@ module Helpers =
 
     let rec getAllInterfaceMembers (ent: FSharpEntity) =
         seq {
-            yield! ent.MembersFunctionsAndValues
+            yield! getMembersFunctionsAndValues ent
 
             for parent in ent.DeclaredInterfaces do
                 match tryDefinition parent with
@@ -1525,6 +1555,63 @@ module Patterns =
             seqVar.Equals(enumeratedVar)
             ->
             ValueSome(ident, start, step, stop, body)
+        | _ -> ValueNone
+
+    [<return: Struct>]
+    let (|MutableArrayValue|_|) (expr: FSharpExpr) =
+        let isMutableArray (v: FSharpMemberOrFunctionOrValue) =
+            v.IsMutable
+            && v.FullType.HasTypeDefinition
+            && v.FullType.TypeDefinition.IsArrayType
+
+        match expr with
+        | Value v when isMutableArray v -> ValueSome v
+        | Call(None, v, _, _, []) when isMutableArray v -> ValueSome v
+        | _ -> ValueNone
+
+    [<return: Struct>]
+    let (|MutableArrayLengthMinusOne|_|) (expr: FSharpExpr) =
+        let isDeclaredIn entityFullName (memb: FSharpMemberOrFunctionOrValue) =
+            memb.DeclaringEntity
+            |> Option.bind (fun ent -> ent.TryFullName)
+            |> Option.exists ((=) entityFullName)
+
+        match expr with
+        | Call(None, minus, _, _, [ length; Const((:? int as one), _) ]) when
+            minus.CompiledName = "op_Subtraction" && one = 1
+            ->
+            match length with
+            | Call(None, memb, _, _, [ MutableArrayValue arr as arrExpr ]) when
+                memb.CompiledName = "Length"
+                && isDeclaredIn "Microsoft.FSharp.Collections.ArrayModule" memb
+                ->
+                ValueSome(arr, arrExpr, false)
+            | Call(Some(MutableArrayValue arr as arrExpr), memb, _, _, []) when
+                memb.CompiledName = "get_Length" && isDeclaredIn "System.Array" memb
+                ->
+                ValueSome(arr, arrExpr, true)
+            | _ -> ValueNone
+        | _ -> ValueNone
+
+    [<return: Struct>]
+    let (|ForInMutableArray|_|) =
+        function
+        | FastIntegerForLoop(Const _ as start,
+                             (MutableArrayLengthMinusOne(arr, arrExpr, false) as limit),
+                             Lambda(idx,
+                                    Let((elemVar,
+                                         (Call(None, getArray, _, _, [ MutableArrayValue arr'; Value idx' ]) as elemExpr),
+                                         _),
+                                        rest)),
+                             true,
+                             _,
+                             _) when
+            idx.IsCompilerGenerated
+            && getArray.CompiledName = "GetArray"
+            && arr.Equals(arr')
+            && idx.Equals(idx')
+            ->
+            ValueSome(start, limit, arrExpr, idx, elemVar, elemExpr, rest)
         | _ -> ValueNone
 
     /// This matches the boilerplate generated for TryGetValue/TryParse/DivRem (see #154, or #1744)
@@ -2563,6 +2650,27 @@ module Util =
             $"%s{memb.DisplayName} is overloaded, so [<NoOverloadSuffix>] would give its overloads the same name"
             |> addError com [] (Some(makeRange memb.DeclarationLocation))
         | _ -> ()
+
+    let rec private isSameValueRead (expected: Fable.Expr) (actual: Fable.Expr) =
+        match expected, actual with
+        | Fable.IdentExpr i1, Fable.IdentExpr i2 -> i1.Name = i2.Name
+        | Fable.Import(i1, _, _), Fable.Import(i2, _, _) -> i1.Selector = i2.Selector && i1.Path = i2.Path
+        | Fable.Call(callee1, info1, _, _), Fable.Call(callee2, info2, _, _) ->
+            List.isEmpty info1.Args
+            && List.isEmpty info2.Args
+            && Option.isNone info1.ThisArg
+            && Option.isNone info2.ThisArg
+            && isSameValueRead callee1 callee2
+        | _ -> false
+
+    let replaceValueRead (value: Fable.Expr) (replacement: Fable.Expr) (expr: Fable.Expr) =
+        expr
+        |> visitFromOutsideIn (fun e ->
+            if isSameValueRead value e then
+                Some replacement
+            else
+                None
+        )
 
     let isUnitArg (ident: Fable.Ident) =
         ident.IsCompilerGenerated && ident.Type = Fable.Unit

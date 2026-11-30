@@ -23,14 +23,33 @@ let tests =
         testCase "Char.ToLowerInvariant works" <| fun () ->
             Char.ToLowerInvariant('B') |> equal 'b'
 
-        testCase "Char case mapping keeps one character" <| fun () -> // #62
+        testCase "Char.ToUpper keeps a char with no one-char uppercase" <| fun () ->
             Char.ToUpper('ß') |> equal 'ß'
-            Char.ToUpperInvariant('ß') |> equal 'ß'
-            Char.ToUpperInvariant('ﬁ') |> equal 'ﬁ'
-            Char.ToLowerInvariant('İ') |> equal 'İ'
-            Char.ToUpperInvariant('é') |> equal 'É'
-            Char.ToLowerInvariant('Σ') |> equal 'σ'
+            Char.ToUpper('ŉ') |> equal 'ŉ'
+            int (Char.ToUpper('ŉ')) |> equal 329
             (string (Char.ToUpper 'ß')).Length |> equal 1
+
+        testCase "Char.ToUpperInvariant uses the simple uppercase mapping" <| fun () ->
+            Char.ToUpperInvariant('ß') |> equal 'ß'
+            string (Char.ToUpperInvariant('ß')) |> equal "ß"
+            int (Char.ToUpperInvariant('ß')) |> equal 223
+            Char.ToUpperInvariant('ǰ') |> equal 'ǰ'
+            Char.ToUpperInvariant('ﬁ') |> equal 'ﬁ'
+            Char.ToUpperInvariant('ᾈ') |> equal 'ᾈ'
+            int (Char.ToUpperInvariant('ᾈ')) |> equal 8072
+            Char.ToUpperInvariant('ᾀ') |> equal 'ᾈ'
+            Char.ToUpperInvariant('ᾧ') |> equal 'ᾯ'
+            Char.ToUpperInvariant('ᾳ') |> equal 'ᾼ'
+            Char.ToUpperInvariant('ῃ') |> equal 'ῌ'
+            Char.ToUpperInvariant('ῳ') |> equal 'ῼ'
+            Char.ToUpperInvariant('ı') |> equal 'ı'
+            Char.ToUpper('ı', CultureInfo.InvariantCulture) |> equal 'ı'
+            Char.ToUpperInvariant('é') |> equal 'É'
+
+        testCase "Char.ToLowerInvariant keeps a char with no one-char lowercase" <| fun () ->
+            Char.ToLowerInvariant('İ') |> equal 'İ'
+            int (Char.ToLowerInvariant('İ')) |> equal 304
+            Char.ToLowerInvariant('Σ') |> equal 'σ'
 
         testCase "Char.ToString works" <| fun () ->
             Char.ToString('b') |> equal "b"

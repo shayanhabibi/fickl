@@ -74,7 +74,7 @@ export function above4(r) {
 }
 
 export function above5(r) {
-    return Above_$with(r, "Radius", r.Radius + 1);
+    return Above_$with(r, "Radius", (r.Radius + 1) | 0);
 }
 
 export function rename(title, s) {
@@ -90,7 +90,7 @@ export function detach(s) {
 }
 
 export function raise(s) {
-    return Settings_$with(s, "z index", s["z index"] + 1);
+    return Settings_$with(s, "z index", (s["z index"] + 1) | 0);
 }
 
 export function onClose(f, s) {
@@ -98,7 +98,7 @@ export function onClose(f, s) {
 }
 
 export function combine(s) {
-    return Settings_$with(s, "Combine", (x_1, y_1) => ((x_1 * y_1) | 0));
+    return Settings_$with(s, "Combine", (x_1, y_1) => Math.imul(x_1, y_1));
 }
 
 export function hideAll(xs) {
@@ -152,7 +152,7 @@ export function caption(slot) {
 }
 
 export function move(slot) {
-    return Slot$1_$with(slot, "Position", slot.Position + 1);
+    return Slot$1_$with(slot, "Position", (slot.Position + 1) | 0);
 }
 
 export function disable(slot) {

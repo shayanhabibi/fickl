@@ -106,17 +106,17 @@ let rec private getTypeFastFullName (strict: bool) (genParams: IDictionary<_, _>
         [ argType; returnType ]
         |> List.map (getTypeFastFullName strict genParams)
         |> String.concat " -> "
-    // TODO: Use Func` instead?
     | Fable.DelegateType(argTypes, returnType) ->
-        let name =
-            argTypes @ [ returnType ]
-            |> List.map (getTypeFastFullName strict genParams)
-            |> String.concat " -> "
+        let types =
+            (argTypes @ [ returnType ]) |> List.map (getTypeFastFullName strict genParams)
 
         if strict then
-            "delegate(" + name + ")"
+            let signature =
+                types |> List.map (fun name -> $"%d{name.Length}:%s{name}") |> String.concat ""
+
+            "delegate(" + signature + ")"
         else
-            name
+            String.concat " -> " types
     | Fable.AnonymousRecordType(fieldNames, genArgs, isStruct) ->
         let fields =
             Seq.zip fieldNames genArgs

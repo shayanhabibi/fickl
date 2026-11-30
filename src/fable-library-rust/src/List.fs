@@ -594,42 +594,62 @@ let inline sumBy (projection: 'T -> 'U) (xs: 'T list) : 'U =
     fold (fun acc x -> acc + (projection x)) zero xs
 
 let maxBy (projection: 'T -> 'U) (xs: 'T list) : 'T =
-    reduce
-        (fun x y ->
-            if (projection x) > (projection y) then
-                x
-            else
-                y
-        )
-        xs
+    if isEmpty xs then
+        invalidOp SR.inputListWasEmpty
+
+    let mutable acc = head xs
+    let mutable accv = projection acc
+    let mutable xs = tail xs
+
+    while not (isEmpty xs) do
+        let x = head xs
+        let v = projection x
+
+        if v > accv then
+            acc <- x
+            accv <- v
+
+        xs <- tail xs
+
+    acc
 
 let max (xs: 'T list) : 'T =
     reduce
         (fun x y ->
-            if x > y then
-                x
-            else
+            if y > x then
                 y
+            else
+                x
         )
         xs
 
 let minBy (projection: 'T -> 'U) (xs: 'T list) : 'T =
-    reduce
-        (fun x y ->
-            if (projection x) < (projection y) then
-                x
-            else
-                y
-        )
-        xs
+    if isEmpty xs then
+        invalidOp SR.inputListWasEmpty
+
+    let mutable acc = head xs
+    let mutable accv = projection acc
+    let mutable xs = tail xs
+
+    while not (isEmpty xs) do
+        let x = head xs
+        let v = projection x
+
+        if v < accv then
+            acc <- x
+            accv <- v
+
+        xs <- tail xs
+
+    acc
 
 let min (xs: 'T list) : 'T =
     reduce
         (fun x y ->
-            if x < y then
-                x
-            else
+            if y < x then
                 y
+            else
+                x
         )
         xs
 
@@ -832,19 +852,21 @@ let countBy<'T, 'Key when 'Key: equality and 'Key: not null>
     =
     let dict = System.Collections.Generic.Dictionary<'Key, int>()
     let keys = ResizeArray<'Key>()
+    let counts = ResizeArray<int>()
 
     xs
     |> iterate (fun x ->
         let key = projection x
 
         match dict.TryGetValue(key) with
-        | true, prev -> dict[key] <- prev + 1
+        | true, index -> counts[index] <- counts[index] + 1
         | false, _ ->
-            dict[key] <- 1
+            dict[key] <- keys.Count
             keys.Add(key)
+            counts.Add(1)
     )
 
-    keys |> asArray |> Array.map (fun key -> key, dict[key]) |> ofArray
+    keys |> asArray |> Array.mapi (fun index key -> key, counts[index]) |> ofArray
 
 let groupBy<'T, 'Key when 'Key: equality and 'Key: not null>
     (projection: 'T -> 'Key)
@@ -852,7 +874,7 @@ let groupBy<'T, 'Key when 'Key: equality and 'Key: not null>
     : ('Key * 'T list) list
     =
     let dict = System.Collections.Generic.Dictionary<'Key, ResizeArray<'T>>()
-    let keys = ResizeArray<'Key>()
+    let groups = ResizeArray<'Key * ResizeArray<'T>>()
 
     xs
     |> iterate (fun x ->
@@ -861,13 +883,14 @@ let groupBy<'T, 'Key when 'Key: equality and 'Key: not null>
         match dict.TryGetValue(key) with
         | true, prev -> prev.Add(x)
         | false, _ ->
-            dict.Add(key, ResizeArray [| x |])
-            keys.Add(key)
+            let group = ResizeArray [| x |]
+            dict.Add(key, group)
+            groups.Add((key, group))
     )
 
-    keys
+    groups
     |> asArray
-    |> Array.map (fun key -> key, dict[key] |> asArray |> ofArray)
+    |> Array.map (fun (key, group) -> key, group |> asArray |> ofArray)
     |> ofArray
 
 let insertAt (index: int) (y: 'T) (xs: 'T list) : 'T list =

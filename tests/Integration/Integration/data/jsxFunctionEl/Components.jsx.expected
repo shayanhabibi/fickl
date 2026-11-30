@@ -48,7 +48,7 @@ export function Rendered(row, label) {
     return <ul>
             <Logo />
             <Row {...row} />
-            <Row count={row.count + 1}
+            <Row count={(row.count + 1) | 0}
         name="literal" />
             <Row {...row} />
             <Label {...label} />

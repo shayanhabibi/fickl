@@ -3,13 +3,13 @@ import { setItem, item } from "../fable_modules/fable-library-js.5.27.0/Array.js
 import { getCharAtIndex } from "../fable_modules/fable-library-js.5.27.0/String.js";
 
 export function read(a, i) {
-    return item(i + 1, a);
+    return item((i + 1) | 0, a);
 }
 
 export function write(a, i, v) {
-    setItem(a, i + 1, v);
+    setItem(a, (i + 1) | 0, v);
 }
 
 export function stringRead(s, i) {
-    return getCharAtIndex(s, i + 1);
+    return getCharAtIndex(s, (i + 1) | 0);
 }

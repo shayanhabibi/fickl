@@ -50,7 +50,7 @@ export function useEmitted() {
 
 export let mutableCount = count;
 
-export const computed = count + 1;
+export const computed = (count + 1) | 0;
 
 export const dotted = nested.inner;
 

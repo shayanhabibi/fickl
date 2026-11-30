@@ -1,6 +1,7 @@
 import { FSharpRef } from "./Types.ts";
 import { Exception } from "./Util.ts";
-import { ArgumentNullException_$ctor_Z721C83C5, DivideByZeroException_$ctor_Z721C83C5, FormatException_$ctor_Z721C83C5, OverflowException_$ctor_Z721C83C5 } from "./System.ts";
+import { integerDigits, invalidStyleMessage, NumberStyles, radixStyles, splitNumber } from "./NumberStyles.ts";
+import { ArgumentException_$ctor_Z721C83C5, ArgumentNullException_$ctor_Z721C83C5, DivideByZeroException_$ctor, FormatException_$ctor_Z721C83C5, OverflowException_$ctor, OverflowException_$ctor_Z721C83C5 } from "./System.ts";
 
 export type int8 = number;
 export type uint8 = number;
@@ -12,33 +13,6 @@ export type uint32 = number;
 export type float16 = number;
 export type float32 = number;
 export type float64 = number;
-
-export const NumberStyles = {
-  // None: 0x00000000,
-  // AllowLeadingWhite: 0x00000001,
-  // AllowTrailingWhite: 0x00000002,
-  // AllowLeadingSign: 0x00000004,
-  // AllowTrailingSign: 0x00000008,
-  // AllowParentheses: 0x00000010,
-  // AllowDecimalPoint: 0x00000020,
-  // AllowThousands: 0x00000040,
-  // AllowExponent: 0x00000080,
-  // AllowCurrencySymbol: 0x00000100,
-  AllowHexSpecifier: 0x00000200,
-
-  // Integer = AllowLeadingWhite | AllowTrailingWhite | AllowLeadingSign,
-  // HexNumber = AllowLeadingWhite | AllowTrailingWhite | AllowHexSpecifier,
-  // Number = AllowLeadingWhite | AllowTrailingWhite | AllowLeadingSign |
-  //          AllowTrailingSign | AllowDecimalPoint | AllowThousands,
-  // Float = AllowLeadingWhite | AllowTrailingWhite | AllowLeadingSign |
-  //         AllowDecimalPoint | AllowExponent,
-  // Currency = AllowLeadingWhite | AllowTrailingWhite | AllowLeadingSign | AllowTrailingSign |
-  //            AllowParentheses | AllowDecimalPoint | AllowThousands | AllowCurrencySymbol,
-  // Any = AllowLeadingWhite | AllowTrailingWhite | AllowLeadingSign | AllowTrailingSign |
-  //       AllowParentheses | AllowDecimalPoint | AllowThousands | AllowCurrencySymbol | AllowExponent,
-} as const;
-
-export type NumberStyles = typeof NumberStyles[keyof typeof NumberStyles];
 
 function validResponse(regexMatch: RegExpExecArray, radix: number) {
   const [/*all*/, sign, prefix, digits] = regexMatch;
@@ -80,51 +54,26 @@ export function getPrefix(radix: number): string {
   }
 }
 
-export function getRadix(prefix: string | undefined, style: number) {
-  if (style & NumberStyles.AllowHexSpecifier) {
-    return 16;
-  } else {
-    switch (prefix) {
-      case "0b": case "0B": return 2;
-      case "0o": case "0O": return 8;
-      case "0x": case "0X": return 16;
-      default: return 10;
-    }
+function getRadix(prefix: string | undefined) {
+  switch (prefix) {
+    case "0b": case "0B": return 2;
+    case "0o": case "0O": return 8;
+    case "0x": case "0X": return 16;
+    default: return 10;
   }
 }
 
-// Not a NumberStyles value. The compiler adds it for the F# conversion functions (`int "0x1F"`),
-// whose strings are F# literals: an optional "-" before a 0x, 0o or 0b prefix, and underscores
-// between the digits. Int32.Parse and its siblings take none of those.
-export const FSharpLiteral = 0x00010000;
-
-const AllowLeadingWhite = 0x00000001;
-const AllowTrailingWhite = 0x00000002;
-
-export function isValid(str: string, style: number, radix?: number) {
-  if (radix == null && style & NumberStyles.AllowHexSpecifier) {
-    // .NET takes neither a sign nor a prefix here, so "0b11" is the hexadecimal number B11
-    const res = /^(\s*)([0-9a-fA-F]+)(\s*)$/.exec(str);
-    if (res == null
-      || (res[1] !== "" && !(style & AllowLeadingWhite))
-      || (res[3] !== "" && !(style & AllowTrailingWhite))) {
-      return null;
-    }
-    return { sign: "", prefix: "", digits: res[2]!, radix: 16 };
-  }
-  if (radix == null && !(style & FSharpLiteral)) {
-    const res = /^\s*([\+\-])?()([0-9]+)\s*$/.exec(str);
-    return res != null ? validResponse(res, 10) : null;
-  }
+// FSharp.Core's grammar for the string conversions (int, int64, ...), or digits in the given radix for Convert.ToInt32(s, radix)
+export function splitFSharpInteger(str: string, radix?: number) {
   const integerRegex = /^\s*([\+\-])?(0[xXoObB])?([0-9a-fA-F]+)\s*$/;
   const res = integerRegex.exec(str.replace(/_/g, ""));
   if (res != null) {
     const [/*all*/, sign, prefix, digits] = res;
-    // F# reads the prefix only at the start or after "-", so "+0x1F" is not a number
+    // FSharp.Core reads only '-' before a radix specifier, but Convert.ToInt32(s, 16) also accepts "+0x".
     if (radix == null && sign === "+" && prefix != null) {
       return null;
     }
-    radix = radix || getRadix(prefix, style);
+    radix = radix || getRadix(prefix);
     const invalidDigits = getInvalidDigits(radix);
     if (!invalidDigits.test(digits!)) {
       return validResponse(res, radix);
@@ -133,38 +82,130 @@ export function isValid(str: string, style: number, radix?: number) {
   return null;
 }
 
+// The digits of a string parsed with NumberStyles.AllowHexSpecifier or AllowBinarySpecifier
+export function splitRadixDigits(str: string, style: number) {
+  const radix = style & NumberStyles.AllowHexSpecifier ? 16 : 2;
+  const digit = radix === 16 ? "[0-9a-fA-F]" : "[01]";
+  const leading = style & NumberStyles.AllowLeadingWhite ? "[\\t-\\r ]*" : "";
+  const trailing = style & NumberStyles.AllowTrailingWhite ? "[\\t-\\r ]*" : "";
+  const res = new RegExp(`^${leading}(${digit}+)${trailing}\\0*$`).exec(str);
+  return res != null ? { digits: res[1]!, radix } : null;
+}
+
+export function checkIntegerStyle(style: number): void {
+  const message = invalidStyleMessage(style, true);
+  if (message !== undefined) {
+    throw ArgumentException_$ctor_Z721C83C5(message);
+  }
+}
+
 export function parseOverflow(unsigned: boolean, bitsize: number) {
   const type = bitsize === 8 ? (unsigned ? "an unsigned byte" : "a signed byte") : (unsigned ? "a UInt" : "an Int") + bitsize;
   return OverflowException_$ctor_Z721C83C5(`Value was either too large or too small for ${type}.`);
 }
 
-export function parse(str: string, style: number, unsigned: boolean, bitsize: number, radix?: number): number {
+export function absOverflow() {
+  return OverflowException_$ctor_Z721C83C5("Negating the minimum value of a twos complement number is invalid.");
+}
+
+export function abs(x: number, bitsize: number): number {
+  if (x === -(2 ** (bitsize - 1))) {
+    throw absOverflow();
+  }
+  return Math.abs(x);
+}
+
+export function pown(x: number, n: int32, unsigned: boolean, bitsize: number): number {
+  let res = 1;
+  let e = Math.abs(n);
+  while (e > 0) {
+    if (e % 2 === 1) {
+      res *= x;
+    }
+    e = Math.floor(e / 2);
+    if (e > 0) {
+      x *= x;
+    }
+  }
+  const min = unsigned ? 0 : -(2 ** (bitsize - 1));
+  const max = unsigned ? 2 ** bitsize - 1 : 2 ** (bitsize - 1) - 1;
+  if (res < min || res > max) {
+    throw OverflowException_$ctor();
+  }
+  if (n >= 0) {
+    return res;
+  }
+  if (res === 0) {
+    throw DivideByZeroException_$ctor();
+  }
+  return ~~(1 / res);
+}
+
+function formatError(str: string) {
+  return FormatException_$ctor_Z721C83C5(`The input string '${str}' was not in a correct format.`);
+}
+
+function checkRange(v: number, radix: number, unsigned: boolean, bitsize: number): number {
+  const [umin, umax] = getRange(true, bitsize);
+  if (!unsigned && radix !== 10 && v >= umin && v <= umax) {
+    v = v << (32 - bitsize) >> (32 - bitsize);
+  }
+  const [min, max] = getRange(unsigned, bitsize);
+  if (v >= min && v <= max) {
+    return v;
+  }
+  throw parseOverflow(unsigned, bitsize);
+}
+
+export function fromString(str: string, unsigned: boolean, bitsize: number, radix?: number): number {
   if (str == null) {
     throw ArgumentNullException_$ctor_Z721C83C5("s");
   }
-  const res = isValid(str, style, radix);
+  const res = splitFSharpInteger(str, radix);
   if (res != null) {
-    let v = Number.parseInt(res.sign + res.digits, res.radix);
+    const v = Number.parseInt(res.sign + res.digits, res.radix);
     if (!Number.isNaN(v)) {
-      const [umin, umax] = getRange(true, bitsize);
-      if (!unsigned && res.radix !== 10 && v >= umin && v <= umax) {
-        v = v << (32 - bitsize) >> (32 - bitsize);
-      }
-      const [min, max] = getRange(unsigned, bitsize);
-      if (v >= min && v <= max) {
-        return v;
-      }
-      throw parseOverflow(unsigned, bitsize);
+      return checkRange(v, res.radix, unsigned, bitsize);
     }
   }
-  throw FormatException_$ctor_Z721C83C5(`The input string '${str}' was not in a correct format.`);
+  throw formatError(str);
+}
+
+export function parse(str: string, style: number, unsigned: boolean, bitsize: number): number {
+  if (str == null) {
+    throw ArgumentNullException_$ctor_Z721C83C5("s");
+  }
+  checkIntegerStyle(style);
+  if (style & radixStyles) {
+    const res = splitRadixDigits(str, style);
+    if (res != null) {
+      return checkRange(Number.parseInt(res.digits, res.radix), res.radix, unsigned, bitsize);
+    }
+    throw formatError(str);
+  }
+  const parts = splitNumber(str, style);
+  if (parts == null) {
+    throw formatError(str);
+  }
+  const digits = integerDigits(parts, unsigned);
+  if (digits == null) {
+    throw parseOverflow(unsigned, bitsize);
+  }
+  return checkRange(parts.negative ? 0 - Number(digits) : Number(digits), 10, unsigned, bitsize);
+}
+
+// Convert.ToInt32(null) returns 0 where Int32.Parse(null) throws
+export function convertString(str: string | null, unsigned: boolean, bitsize: number): number {
+  return str == null ? 0 : parse(str, NumberStyles.Integer, unsigned, bitsize);
 }
 
 export function tryParse(str: string, style: number, unsigned: boolean, bitsize: number, defValue: FSharpRef<number>): boolean {
+  checkIntegerStyle(style);
   try {
     defValue.contents = parse(str, style, unsigned, bitsize);
     return true;
   } catch {
+    defValue.contents = 0;
     return false;
   }
 }
@@ -186,7 +227,7 @@ export function op_UnaryNegation_Int32(x: number) {
 export function nonZero<T extends number | bigint>(divisor: T): T {
   const value: number | bigint = divisor;
   if (value === 0 || value === 0n) {
-    throw DivideByZeroException_$ctor_Z721C83C5("Attempted to divide by zero.");
+    throw DivideByZeroException_$ctor();
   }
   return divisor;
 }

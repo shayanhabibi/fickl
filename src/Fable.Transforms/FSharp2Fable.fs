@@ -1119,6 +1119,28 @@ let private withDefaultValueFields (com: IFableCompiler) (ctx: Context) (fsType:
     else
         args
 
+let private transformFieldReceiver (com: IFableCompiler) (ctx: Context) r callee calleeType =
+    trampoline {
+        let callee =
+            match callee with
+            | Some(IgnoreAddressOf inner) when com.Options.Language <> Rust -> Some inner
+            | _ -> callee
+
+        let! receiver = transformCallee com ctx callee calleeType
+
+        match com.Options.Language, callee with
+        // transformCallee already dereferences address cells for JavaScript and TypeScript.
+        | (JavaScript | TypeScript | Rust), _ -> return receiver
+        | _, Some(FSharpExprPatterns.Value var as expr) when
+            isByRefType expr.Type
+            && isByRefValue var
+            && not (isInRefType var.FullType)
+            && not (var.IsCompilerGenerated && var.CompiledName = "inputRecord")
+            ->
+            return Replacements.Api.getRefCell com r (makeType ctx.GenericArgs calleeType) receiver
+        | _ -> return receiver
+    }
+
 let rec private transformDecisionTargets
     (com: IFableCompiler)
     (ctx: Context)
@@ -1403,15 +1425,34 @@ let private transformExpr (com: IFableCompiler) (ctx: Context) appliedGenArgs fs
             let! lambda = transformExpr com ctx [] lambda
             return lambda
 
-        | FSharpExprPatterns.FastIntegerForLoop(start, limit, body, isUp, _, _) ->
+        | ForInMutableArray(start, limit, arrExpr, idxVar, elemVar, elemExpr, rest) ->
+            let r = makeRangeFrom fsExpr
+            let! arr = transformExpr com ctx [] arrExpr
+            let arrIdent = getIdentUniqueName com ctx "arr" |> makeTypedIdent arr.Type
+            let! start = transformExpr com ctx [] start
+            let! limit = transformExpr com ctx [] limit
+            let limit = replaceValueRead arr (Fable.IdentExpr arrIdent) limit
+            let loopCtx, ident = putIdentInScope com ctx idxVar None
+            let! elem = transformExpr com loopCtx [] elemExpr
+            let elem = replaceValueRead arr (Fable.IdentExpr arrIdent) elem
+            let bodyCtx, elemIdent = putIdentInScope com loopCtx elemVar (Some elem)
+            let! rest = transformExpr com bodyCtx [] rest
+            let body = Fable.Let(elemIdent, elem, rest)
+            return Fable.Let(arrIdent, arr, makeForLoop r true ident start limit body)
+
+        | FSharpExprPatterns.FastIntegerForLoop(start, fsLimit, body, isUp, _, _) ->
             let r = makeRangeFrom fsExpr
 
             match body with
             | FSharpExprPatterns.Lambda(PutIdentInScope com ctx (newContext, ident), body) ->
                 let! start = transformExpr com ctx [] start
-                let! limit = transformExpr com ctx [] limit
+                let! limit = transformExpr com ctx [] fsLimit
                 let! body = transformExpr com newContext [] body
-                return makeForLoop r isUp ident start limit body
+
+                match fsLimit with
+                | MutableArrayLengthMinusOne(_, _, false) when isUp ->
+                    return makeForLoopWithBoundLimit (getIdentUniqueName com ctx) r isUp ident start limit body
+                | _ -> return makeForLoop r isUp ident start limit body
             | _ -> return failwithf $"Unexpected loop %O{r}: %A{fsExpr}"
 
         | FSharpExprPatterns.WhileLoop(guardExpr, bodyExpr, _) ->
@@ -1525,10 +1566,11 @@ let private transformExpr (com: IFableCompiler) (ctx: Context) appliedGenArgs fs
             let ctx, ident = putIdentInScope com ctx var None
             let! body = transformExpr com ctx [] bodyExpr
 
-            if step = 1 || step = -1 then
-                return makeForLoop r (step = 1) ident start limit body
-            else
-                return makeConstStepLoop com ctx r ident start step limit body
+            match stopExpr with
+            | MutableArrayLengthMinusOne _ when step = 1 ->
+                return makeForLoopWithBoundLimit (getIdentUniqueName com ctx) r true ident start limit body
+            | _ when step = 1 || step = -1 -> return makeForLoop r (step = 1) ident start limit body
+            | _ -> return makeConstStepLoop com ctx r ident start step limit body
 
         | FSharpExprPatterns.Let((var, value, _), body) ->
             match value with
@@ -1623,6 +1665,17 @@ let private transformExpr (com: IFableCompiler) (ctx: Context) appliedGenArgs fs
                 let expr = Fable.Let(ident, value, body)
 
                 return (expr, bindings) ||> List.fold (fun e (i, v) -> Fable.Let(i, v, e))
+
+            | FSharpExprPatterns.AddressOf inner when
+                var.IsCompilerGenerated
+                && var.CompiledName = "inputRecord"
+                && com.Options.Language <> Rust
+                ->
+                let! value = transformExpr com ctx [] inner
+                let ctx, ident = putIdentInScope com ctx var (Some value)
+                let ident = { ident with Type = value.Type }
+                let! body = transformExpr com ctx [] body
+                return Fable.Let(ident, value, body)
 
             | _ when isInline var ->
                 let ctx = { ctx with ScopeInlineValues = (var, value) :: ctx.ScopeInlineValues }
@@ -2026,7 +2079,8 @@ let private transformExpr (com: IFableCompiler) (ctx: Context) appliedGenArgs fs
         // Getters and Setters
         | FSharpExprPatterns.AnonRecordGet(callee, calleeType, fieldIndex) ->
             let r = makeRangeFrom fsExpr
-            let! callee = transformExpr com ctx [] callee
+
+            let! callee = transformFieldReceiver com ctx r (Some callee) calleeType
 
             let fieldName = calleeType.AnonRecordTypeDetails.SortedFieldNames[fieldIndex]
 
@@ -2038,7 +2092,8 @@ let private transformExpr (com: IFableCompiler) (ctx: Context) appliedGenArgs fs
 
         | FSharpExprPatterns.FSharpFieldGet(callee, calleeType, field) ->
             let r = makeRangeFrom fsExpr
-            let! callee = transformCallee com ctx callee calleeType
+
+            let! callee = transformFieldReceiver com ctx r callee calleeType
             let callee = withSymbolFieldType com ctx field calleeType callee
             // let typ = makeType ctx.GenericArgs fsExpr.Type // Doesn't always work
             let typ = resolveFieldType ctx calleeType field.FieldType

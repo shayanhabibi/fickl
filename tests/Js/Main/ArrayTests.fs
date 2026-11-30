@@ -22,6 +22,12 @@ let typedArrayOr (typedArrayName: string) =
 
 type ExceptFoo = { Bar:string }
 
+type SortEnum =
+    | Low = 1
+    | High = 2
+
+let makeArrayInGenericCode (x: 'T) (y: 'T) (z: 'T) = [| x; y; z |]
+
 let f (x:obj) (y:obj) (z:obj) = (string x) + (string y) + (string z)
 
 let map f ar = Array.map f ar
@@ -110,6 +116,17 @@ module UncheckedKernels =
         xs.[0] <- xs.[last]
         xs.[last] <- first
         xs
+
+type ReadOnlyListWrapper<'T>(xs: 'T[]) =
+    interface IReadOnlyList<'T> with
+        member _.Item with get i = xs.[xs.Length - 1 - i]
+        member _.Count = xs.Length
+        member _.GetEnumerator() : IEnumerator<'T> = (xs :> seq<'T>).GetEnumerator()
+        member _.GetEnumerator() : System.Collections.IEnumerator = (xs :> System.Collections.IEnumerable).GetEnumerator()
+
+let readOnlyListItem (xs: IReadOnlyList<'T>) (index: int) = xs.[index]
+
+let readOnlyListFirstLength (xs: IReadOnlyList<string>) = xs.[0].Length
 
 let tests =
   testList "Arrays" [
@@ -255,6 +272,32 @@ let tests =
         calls |> equal 1
         Array.create (size ()) "a" |> equal [| "a"; "a" |]
         calls |> equal 2
+
+    testCase "Array.zeroCreate fills with the default value" <| fun () ->
+        Array.zeroCreate<bool> 2 |> equal [| false; false |]
+        Array.zeroCreate<char> 2 |> equal [| '\000'; '\000' |]
+        Array.zeroCreate<int> 2 |> equal [| 0; 0 |]
+        Array.zeroCreate<bigint> 2 |> equal [| 0I; 0I |]
+        Array.zeroCreate<obj> 2 |> equal [| null; null |]
+        Array.zeroCreate<int option> 2 |> equal [| None; None |]
+        Array.zeroCreate<string> 0 |> equal [||]
+        Array.zeroCreate<string> 3 |> Array.length |> equal 3
+        Array.zeroCreate<obj> 3 |> Array.fold (fun n _ -> n + 1) 0 |> equal 3
+
+    testCase "Array.create evaluates the count before the value" <| fun () ->
+        let mutable calls = 0
+        let next () =
+            calls <- calls + 1
+            calls
+        Array.create (next ()) (string (next ())) |> equal [| "2" |]
+        Array.create (next ()) (next ()) |> equal [| 4; 4; 4 |]
+
+    testCase "Array.zeroCreate and Array.create throw on negative count" <| fun () ->
+        let count () = -1
+        throwsAnyError (fun () -> Array.zeroCreate<string> (count ()))
+        throwsAnyError (fun () -> Array.zeroCreate<int> (count ()))
+        throwsAnyError (fun () -> Array.create (count ()) "a")
+        throwsAnyError (fun () -> Array.create (count ()) 1)
 
     testCase "Mapping from values to functions works" <| fun () ->
         let a = [| "a"; "b"; "c" |]
@@ -1306,6 +1349,16 @@ let tests =
         let xs = [|"a"; "a"; "a"; "a"|]
         Array.length xs |> equal 4
 
+    testCase "Array.groupBy keeps each NaN key in its own group" <| fun () ->
+        Array.groupBy id [| System.Double.NaN; System.Double.NaN; 1.0; 1.0 |]
+        |> Array.map (fun (k, v) -> System.Double.IsNaN k, Array.length v)
+        |> equal [| true, 1; true, 1; false, 2 |]
+
+    testCase "Array.countBy counts each NaN key separately" <| fun () ->
+        Array.countBy id [| System.Double.NaN; System.Double.NaN; 1.0; 1.0 |]
+        |> Array.map (fun (k, n) -> System.Double.IsNaN k, n)
+        |> equal [| true, 1; true, 1; false, 2 |]
+
     testCase "Array.countBy works" <| fun () ->
         let xs = [|1; 2; 3; 4|]
         xs |> Array.countBy (fun x -> x % 2)
@@ -1378,6 +1431,27 @@ let tests =
         xs |> Array.minBy (fun x -> -x)
         |> equal 2.
 
+    testCase "Array.minBy and Array.maxBy keep the first of tied elements" <| fun () ->
+        let xs = [| "a", 1; "b", 0; "c", 0; "d", 1 |]
+        xs |> Array.minBy snd |> equal ("b", 0)
+        xs |> Array.maxBy snd |> equal ("a", 1)
+        xs |> Array.minBy (fun _ -> 0) |> equal ("a", 1)
+
+    testCase "Array.minBy and Array.maxBy call the projection once per element" <| fun () ->
+        let mutable calls = 0
+        let f x = calls <- calls + 1; x
+        [| 5; 3; 8; 1; 9 |] |> Array.minBy f |> equal 1
+        [| 5; 3; 8; 1; 9 |] |> Array.maxBy f |> equal 9
+        calls |> equal 10
+
+    testCase "Array.min and Array.max keep the first of equal elements" <| fun () ->
+        Array.min [| 1.0m; 1.00m |] |> string |> equal "1.0"
+        Array.max [| 1.00m; 1.0m |] |> string |> equal "1.00"
+        // Computed, since the standalone compiler writes a -0. literal as 0
+        let negZero = 1. / System.Double.NegativeInfinity
+        1. / Array.min [| negZero; 0. |] |> equal System.Double.NegativeInfinity
+        1. / Array.max [| 0.; negZero |] |> equal System.Double.PositiveInfinity
+
     testCase "Array.ofList works" <| fun () ->
         let xs = [1.; 2.]
         let ys = Array.ofList xs
@@ -1448,6 +1522,12 @@ let tests =
         let xs = [|1.; 2.; 3.; 4.|]
         xs |> Array.reduceBack (-)
         |> equal -2.
+
+    testCase "Array.reduceBack applies the reduction from the last element" <| fun () ->
+        Array.reduceBack (-) [|1; 2; 4|] |> equal 3
+        Array.reduceBack (-) [|1.; 2.; 4.|] |> equal 3.
+        Array.reduceBack (+) [|"a"; "b"; "c"|] |> equal "abc"
+        Array.reduceBack (-) [|7|] |> equal 7
 
     testCase "Array.rev works" <| fun () ->
         let xs = [|1.; 2.|]
@@ -2242,6 +2322,22 @@ let tests =
         coll.CopyTo(ys, 0)
         ys = xs |> equal true
 
+    testCase "IReadOnlyList indexer works" <| fun () ->
+        let xs = [| "a"; "b"; "c" |]
+        readOnlyListItem xs 2 |> equal "c"
+        readOnlyListItem (ResizeArray xs) 2 |> equal "c"
+        readOnlyListItem (List.ofArray xs) 2 |> equal "c"
+        readOnlyListItem (ReadOnlyListWrapper xs) 0 |> equal "c"
+        readOnlyListFirstLength [| "abc" |] |> equal 3
+
+    testCase "IReadOnlyList indexer throws when out of range" <| fun () ->
+        let xs = [| "a"; "b"; "c" |]
+        raisedExceptionType (fun () -> readOnlyListItem xs 3) |> equal "ArgumentOutOfRangeException"
+        raisedExceptionType (fun () -> readOnlyListItem xs -1) |> equal "ArgumentOutOfRangeException"
+        raisedExceptionType (fun () -> readOnlyListItem [ "a" ] 1) |> equal "ArgumentException"
+        throwsError "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index')" (fun () -> readOnlyListItem xs 3)
+        throwsError "The index was outside the range of elements in the list. (Parameter 'n')" (fun () -> readOnlyListItem [ "a" ] 1)
+
     testCase "Array functions raise ArgumentException on empty arrays" <| fun () ->
         let xs: int[] = [||]
         let ys: string[] = [||]
@@ -2364,5 +2460,116 @@ let tests =
         Array.removeManyAt 0 0 empty |> equal [||]
         Array.removeManyAt 1 2 xs |> equal [|1|]
         Array.removeManyAt 0 2 [|"a"; "b"; "c"|] |> equal [|"c"|]
+
+    testCase "Array folds visit numeric arrays in order" <| fun () ->
+        let xs = [|5; -3; 9|]
+        Array.fold (fun acc x -> acc + string x) "" xs |> equal "5-39"
+        Array.foldBack (fun x acc -> acc + string x) xs "" |> equal "9-35"
+        Array.reduce (fun a b -> a * 2 - b) xs |> equal 17
+        Array.fold (fun acc x -> acc - x) 0L [|1L; 2L|] |> equal -3L
+        Array.foldBack (fun x acc -> acc + string x) [|1.5; 2.5|] "" |> equal "2.51.5"
+        let visited = ResizeArray()
+        xs |> Array.iter visited.Add
+        visited.ToArray() |> equal xs
+
+    testCase "Array predicates stop at the first match on numeric arrays" <| fun () ->
+        let xs = [|5; -3; 9; 0; -3|]
+        let calls = ref 0
+        let isNegative x =
+            calls.Value <- calls.Value + 1
+            x < 0
+        Array.exists isNegative xs |> equal true
+        calls.Value |> equal 2
+        calls.Value <- 0
+        Array.forall (isNegative >> not) xs |> equal false
+        calls.Value |> equal 2
+        calls.Value <- 0
+        Array.tryFind isNegative xs |> equal (Some -3)
+        calls.Value |> equal 2
+        calls.Value <- 0
+        Array.tryFindIndex isNegative xs |> equal (Some 1)
+        calls.Value |> equal 2
+        Array.exists (fun x -> x > 9) xs |> equal false
+        Array.forall (fun x -> x > -4) xs |> equal true
+        Array.tryFind (fun x -> x > 9) xs |> equal None
+        Array.tryFindIndex (fun x -> x > 9) xs |> equal None
+        Array.tryFind (fun x -> x = 0) xs |> equal (Some 0)
+        Array.find (fun x -> x = 0) xs |> equal 0
+        Array.exists (fun x -> x > 0) (Array.empty<int>) |> equal false
+        Array.forall (fun x -> x > 0) (Array.empty<int>) |> equal true
+
+    testCase "Array.filter works with numeric arrays" <| fun () ->
+        let xs = [|5; -3; 9; 0; -3|]
+        xs |> Array.filter (fun x -> x > 0) |> equal [|5; 9|]
+        xs |> Array.where (fun x -> x < 0) |> equal [|-3; -3|]
+        xs |> Array.filter (fun x -> x > 9) |> equal [||]
+        let ys = xs |> Array.filter (fun _ -> true)
+        ys |> equal xs
+        ys.[0] <- 100
+        xs.[0] |> equal 5
+        [|1uy; 200uy; 255uy|] |> Array.filter (fun x -> x > 1uy) |> equal [|200uy; 255uy|]
+        [|1L; -2L; 3L|] |> Array.filter (fun x -> x > 0L) |> equal [|1L; 3L|]
+        [|1.5; -2.5; 3.5|] |> Array.filter (fun x -> x > 0.) |> equal [|1.5; 3.5|]
+
+#if FABLE_COMPILER
+    testCase "Array.filter keeps the array type" <| fun () ->
+        [|1; 2|] |> Array.filter (fun x -> x > 1) |> jsConstructorIs (typedArrayOr "Int32Array") |> equal true
+        [|1; 2|] |> Array.filter (fun x -> x > 2) |> jsConstructorIs (typedArrayOr "Int32Array") |> equal true
+        [|1uy; 2uy|] |> Array.filter (fun x -> x > 1uy) |> jsConstructorIs (typedArrayOr "Uint8Array") |> equal true
+        [|1L; 2L|] |> Array.filter (fun x -> x > 1L) |> jsConstructorIs (typedArrayOr "BigInt64Array") |> equal true
+        [|1.; 2.|] |> Array.where (fun x -> x > 1.) |> jsConstructorIs (typedArrayOr "Float64Array") |> equal true
+        [|"a"; "bb"|] |> Array.filter (fun x -> x.Length > 1) |> jsConstructorIs "Array" |> equal true
+        [|3; 1; 2|] |> Array.sort |> jsConstructorIs (typedArrayOr "Int32Array") |> equal true
+        [|3; 1; 2|] |> Array.sortDescending |> jsConstructorIs (typedArrayOr "Int32Array") |> equal true
+#endif
+
+    testCase "Array.sort works with every integer type" <| fun () ->
+        Array.sort [|10y; -128y; 127y; -1y; 2y|] |> equal [|-128y; -1y; 2y; 10y; 127y|]
+        Array.sort [|10uy; 255uy; 0uy; 100uy; 9uy|] |> equal [|0uy; 9uy; 10uy; 100uy; 255uy|]
+        Array.sort [|10s; -32768s; 32767s; -1s; 9s|] |> equal [|-32768s; -1s; 9s; 10s; 32767s|]
+        Array.sort [|10us; 65535us; 0us; 9us|] |> equal [|0us; 9us; 10us; 65535us|]
+        Array.sort [|10; System.Int32.MinValue; System.Int32.MaxValue; -1; 9|]
+        |> equal [|System.Int32.MinValue; -1; 9; 10; System.Int32.MaxValue|]
+        Array.sort [|10u; System.UInt32.MaxValue; 0u; 9u; 2147483648u|]
+        |> equal [|0u; 9u; 10u; 2147483648u; System.UInt32.MaxValue|]
+        Array.sort [|10L; System.Int64.MinValue; System.Int64.MaxValue; -1L; 9L|]
+        |> equal [|System.Int64.MinValue; -1L; 9L; 10L; System.Int64.MaxValue|]
+        Array.sort [|10UL; System.UInt64.MaxValue; 0UL; 9UL|] |> equal [|0UL; 9UL; 10UL; System.UInt64.MaxValue|]
+        Array.sort [|SortEnum.High; SortEnum.Low|] |> equal [|SortEnum.Low; SortEnum.High|]
+
+    testCase "Array.sortDescending and Array.sortInPlace work with integer types" <| fun () ->
+        Array.sortDescending [|10y; -128y; 127y; -1y; 2y|] |> equal [|127y; 10y; 2y; -1y; -128y|]
+        Array.sortDescending [|10u; System.UInt32.MaxValue; 0u; 9u|] |> equal [|System.UInt32.MaxValue; 10u; 9u; 0u|]
+        Array.sortDescending [|10UL; System.UInt64.MaxValue; 0UL; 9UL|] |> equal [|System.UInt64.MaxValue; 10UL; 9UL; 0UL|]
+        let xs = [|10; -100; 9; -1|]
+        Array.sort xs |> equal [|-100; -1; 9; 10|]
+        Array.sortDescending xs |> equal [|10; 9; -1; -100|]
+        xs |> equal [|10; -100; 9; -1|]
+        Array.sortInPlace xs
+        xs |> equal [|-100; -1; 9; 10|]
+        let ys = [|10L; -100L; 9L|]
+        Array.sortInPlace ys
+        ys |> equal [|-100L; 9L; 10L|]
+
+    testCase "Array.sort works with integer arrays created in generic code" <| fun () ->
+        let xs = makeArrayInGenericCode 10 9 -100
+        Array.sort xs |> equal [|-100; 9; 10|]
+        Array.sortDescending xs |> equal [|10; 9; -100|]
+        xs |> equal [|10; 9; -100|]
+        Array.sortInPlace xs
+        xs |> equal [|-100; 9; 10|]
+        let ys = makeArrayInGenericCode 10 9 -100
+        ys |> Array.filter (fun x -> x > 0) |> equal [|10; 9|]
+        ys |> Array.exists (fun x -> x = 9) |> equal true
+        ys |> Array.forall (fun x -> x = 9) |> equal false
+        ys |> Array.reduce (-) |> equal 101
+
+    testCase "Array.sort puts NaN first" <| fun () ->
+        let xs = Array.sort [|2.; nan; -1.; infinity; -infinity|]
+        System.Double.IsNaN xs.[0] |> equal true
+        xs.[1..] |> equal [|-infinity; -1.; 2.; infinity|]
+        let ys = Array.sortDescending [|2.; nan; -1.|]
+        System.Double.IsNaN ys.[2] |> equal true
+        ys.[..1] |> equal [|2.; -1.|]
 
   ]

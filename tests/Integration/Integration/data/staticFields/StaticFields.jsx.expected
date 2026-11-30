@@ -9,7 +9,7 @@ export class Counter {
     constructor() {
     }
     static count = 42;
-    static doubled = ((Counter.count * 2) + seed) | 0;
+    static doubled = (Math.imul(Counter.count, 2) + seed) | 0;
     static instance = new Counter();
     static "Auto@" = 5;
 }
@@ -147,7 +147,7 @@ export function CallsOwnMember_$ctor() {
 })();
 
 export function CallsOwnMember_Twice_Z524259A4(x) {
-    return (x * 2) | 0;
+    return Math.imul(x, 2);
 }
 
 export function CallsOwnMember_get_B() {

@@ -24,6 +24,19 @@ let tests =
         DateTimeOffset(2014, 9, 11, 16, 37, 0, TimeSpan.Zero).ToString("HH:mm", Globalization.CultureInfo.InvariantCulture)
         |> equal "16:37"
 
+    testCase "string on DateTimeOffset works" <| fun () -> // See #5297
+        let d = DateTimeOffset(2026, 11, 12, 9, 30, 0, TimeSpan.FromHours 2.)
+        string d |> equal "11/12/2026 09:30:00 +02:00"
+        d.ToString() |> equal "11/12/2026 09:30:00 +02:00"
+        String.Format("{0}", d) |> equal "11/12/2026 09:30:00 +02:00"
+        sprintf "%O" d |> equal "11/12/2026 09:30:00 +02:00"
+        sprintf "%A" d |> equal "11/12/2026 09:30:00 +02:00"
+        string (DateTimeOffset(2026, 11, 12, 9, 30, 0, TimeSpan.Zero)) |> equal "11/12/2026 09:30:00 +00:00"
+        string (DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan(-5, -30, 0))) |> equal "01/02/2026 03:04:05 -05:30"
+        string (DateTimeOffset(2026, 7, 4, 15, 4, 5, 123, TimeSpan(5, 45, 0))) |> equal "07/04/2026 15:04:05 +05:45"
+        string DateTimeOffset.MinValue |> equal "01/01/0001 00:00:00 +00:00"
+        string DateTimeOffset.MaxValue |> equal "12/31/9999 23:59:59 +00:00"
+
     testCase "DateTimeOffset.ToString without separator works" <| fun () -> // See #1131
         DateTimeOffset(2017, 9, 5, 0, 0, 0, TimeSpan.Zero).ToString("yyyyMM")
         |> equal "201709"
@@ -147,6 +160,13 @@ let tests =
         let d2 = DateTimeOffset.MinValue
         d1 < d2 |> equal false
 
+    testCase "DateTimeOffset.UnixEpoch works" <| fun () ->
+        let d = DateTimeOffset.UnixEpoch
+        d.Ticks |> equal 621355968000000000L
+        d.Offset |> equal TimeSpan.Zero
+        d.ToUnixTimeMilliseconds() |> equal 0L
+        d |> equal (DateTimeOffset(1970, 1, 1, 0, 0, 0, TimeSpan.Zero))
+
     testCase "DateTimeOffset.MinValue works in pattern match" <| fun () ->
         let d1 = Some DateTimeOffset.Now
         match d1 with
@@ -184,6 +204,28 @@ let tests =
         let d5 = DateTimeOffset(2014, 10, 9, 13, 23, 30, 500, TimeSpan.Zero)
         d3.Second + d5.Millisecond
         |> equal 530
+
+    testCase "DateTimeOffset constructor with microseconds works" <| fun () ->
+        let offset = TimeSpan.FromHours 2.0
+        let d = DateTimeOffset(2014, 10, 9, 13, 23, 30, 500, 250, offset)
+        d.Offset |> equal offset
+        d.Millisecond |> equal 500
+        d.Ticks / 10_000L |> equal 63548457810500L
+        d.UtcTicks / 10_000L |> equal 63548450610500L
+#if !FABLE_COMPILER || FABLE_COMPILER_JAVASCRIPT_TEMPORAL
+        d.Ticks |> equal 635484578105002500L
+#endif
+        Util.throwsAnyError (fun () -> DateTimeOffset(2014, 10, 9, 13, 23, 30, 500, 1000, offset))
+
+    testCase "DateTimeOffset from Year 1 to 99 works when the offset changes the UTC day" <| fun () ->
+        let d = DateTimeOffset(99, 6, 15, 1, 2, 3, TimeSpan.FromHours 2.0)
+        (d.Year, d.Month, d.Day, d.Hour) |> equal (99, 6, 15, 1)
+        d.Ticks |> equal 31068613230000000L
+        d.UtcTicks |> equal 31068541230000000L
+        let d = DateTimeOffset(1, 12, 31, 23, 30, 0, 6, TimeSpan.FromHours -5.0)
+        (d.Year, d.Month, d.Day, d.Hour) |> equal (1, 12, 31, 23)
+        d.Ticks |> equal 315342000060000L
+        d.UtcTicks |> equal 315522000060000L
 
     testCase "DateTimeOffset constructor from DateOnly and TimeOnly works" <| fun () ->
         let d = DateOnly(2014, 10, 9)

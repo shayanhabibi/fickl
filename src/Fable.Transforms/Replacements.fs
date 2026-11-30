@@ -151,6 +151,7 @@ let dateLibraryExports: Map<string, Set<string>> =
             "parse"
             "tryParse"
             "create"
+            "createWithMicroseconds"
             "now"
             "utcNow"
             "today"
@@ -205,6 +206,7 @@ let dateLibraryExports: Map<string, Set<string>> =
             "parse"
             "tryParse"
             "create"
+            "createWithMicroseconds"
             "now"
             "utcNow"
             "toUniversalTime"
@@ -319,6 +321,7 @@ let dateLibraryExports: Map<string, Set<string>> =
             "getKind"
             "dateTime"
             "create"
+            "createWithMicroseconds"
             "fromTicks"
             "getTicks"
             "minValue"
@@ -364,6 +367,7 @@ let dateLibraryExports: Map<string, Set<string>> =
             "ZonedDateTime"
             "offset"
             "create"
+            "createWithMicroseconds"
             "fromDate"
             "fromTicks"
             "fromUnixTimeMilliseconds"
@@ -619,6 +623,16 @@ let getParseParams (kind: NumberKind) =
 
     isFloatOrDecimal, numberModule, unsigned, bitsize
 
+let getBigIntegerParams (kind: NumberKind) =
+    match kind with
+    | Int64
+    | NativeInt -> 64, true
+    | UInt64
+    | UNativeInt -> 64, false
+    | Int128 -> 128, true
+    | UInt128 -> 128, false
+    | x -> FableError $"Unexpected kind in getBigIntegerParams: %A{x}" |> raise
+
 let kindIndex kind = //         0   1   2   3   4   5   6   7   8   9  10  11
     match kind with //         i8 i16 i32 i64  u8 u16 u32 u64 f32 f64 dec big
     | Int8 -> 0 //  0 i8   -   -   -   -   +   +   +   +   -   -   -   +
@@ -709,13 +723,23 @@ let stringToInt com (ctx: Context) r targetType (args: Expr list) : Expr =
         | Number(kind, _) -> kind
         | x -> FableError $"Unexpected type in stringToInt: %A{x}" |> raise
 
-    // 0x10000 is `FSharpLiteral` in Int32.ts: FSharp.Core's conversions read prefixes and underscores
-    let style = int System.Globalization.NumberStyles.Any ||| 0x10000
     let _isFloatOrDecimal, numberModule, unsigned, bitsize = getParseParams kind
 
-    let parseArgs = [ makeIntConst style; makeBoolConst unsigned; makeIntConst bitsize ]
+    let parseArgs = [ makeBoolConst unsigned; makeIntConst bitsize ]
 
-    Helper.LibCall(com, numberModule, "parse", targetType, [ args.Head ] @ parseArgs @ args.Tail, ?loc = r)
+    Helper.LibCall(com, numberModule, "fromString", targetType, [ args.Head ] @ parseArgs @ args.Tail, ?loc = r)
+
+let parseInt com (ctx: Context) r targetType (str: Expr) : Expr =
+    let kind =
+        match targetType with
+        | Number(kind, _) -> kind
+        | x -> FableError $"Unexpected type in parseInt: %A{x}" |> raise
+
+    let _isFloatOrDecimal, numberModule, unsigned, bitsize = getParseParams kind
+
+    let parseArgs = [ str; makeBoolConst unsigned; makeIntConst bitsize ]
+
+    Helper.LibCall(com, numberModule, "convertString", targetType, parseArgs, ?loc = r)
 
 let wrapLong com (ctx: Context) r t (arg: Expr) : Expr =
     match t with
@@ -886,6 +910,9 @@ let private toStringWith nullAsEmpty com (ctx: Context) r (args: Expr list) =
             match head with
             | Value _ -> makeStrConst ""
             | _ -> Sequential [ head; makeStrConst "" ]
+        | DeclaredTypeFullName Types.regexMatch -> emitExpr r String [ head ] "$0?.[0] ?? \"\""
+        | DeclaredTypeFullName Types.regexGroup ->
+            Helper.LibCall(com, "RegExp", "groupValue", String, [ head ], ?loc = r)
         // | DeclaredType(ent, _) when ent.IsFSharpUnion || ent.IsFSharpRecord || ent.IsValueType ->
         //     Helper.InstanceCall(head, "toString", String, [], ?loc=r)
         // | DeclaredType(ent, _) ->
@@ -934,8 +961,6 @@ let toList com returnType expr =
 let stringToCharArray e =
     Helper.InstanceCall(e, "split", Array(Char, MutableArray), [ makeStrConst "" ])
 
-/// fickl: under --checkedDivision, the divisor of an integer or decimal division or remainder wrapped in a check
-/// that raises DivideByZeroException when it is zero. A constant other than zero needs none
 /// fickl: TypeScript checks an unchecked cast between two different types, so it has to go through `unknown`.
 /// The cast to `obj` in between is what tells Fable2Babel to write `x as unknown as T`. A value typed `obj`
 /// is `any` to TypeScript and needs no cast.
@@ -962,6 +987,8 @@ let private erasedUncheckedCast (com: ICompiler) (t: Type) (arg: Expr) =
     | _, source when com.Options.Language = TypeScript && source <> t -> TypeCast(TypeCast(arg, Any), t)
     | _ -> arg
 
+/// fickl: under --checkedDivision, the divisor of an integer or decimal division or remainder wrapped in a check
+/// that raises DivideByZeroException when it is zero. A constant other than zero needs none
 let private checkDivisor (com: ICompiler) (dividend: Expr) (divisor: Expr) =
     let isZero =
         function
@@ -991,6 +1018,76 @@ let private checkDivisor (com: ICompiler) (dividend: Expr) (divisor: Expr) =
                 Helper.LibCall(com, "Int32", "nonZero", divisor.Type, [ divisor ])
             | _ -> divisor
 
+let maskShiftCount (mask: int) (count: Expr) =
+    match count with
+    | Value(NumberConstant(NumberValue.Int32 n, _), _) -> makeIntConst (n &&& mask)
+    | _ -> Operation(Binary(BinaryAndBitwise, count, makeIntConst mask), Tags.empty, Int32.Number, None)
+
+let private (|IntegerWrap|_|) (e: Expr) =
+    let (|IntConst|_|) e =
+        match e with
+        | Value(NumberConstant(NumberValue.Int32 n, _), _) -> Some n
+        | _ -> None
+
+    match e with
+    | Operation(Binary((BinaryOrBitwise | BinaryShiftRightZeroFill), inner, IntConst 0), _, _, _) -> Some(inner, 32)
+    | Operation(Binary(BinaryAndBitwise, inner, IntConst 0xFF), _, _, _) -> Some(inner, 8)
+    | Operation(Binary(BinaryAndBitwise, inner, IntConst 0xFFFF), _, _, _) -> Some(inner, 16)
+    | Operation(Binary(BinaryShiftRightSignPropagating,
+                       Operation(Binary(BinaryShiftLeft, inner, IntConst left), _, _, _),
+                       IntConst right),
+                _,
+                _,
+                _) when left = right && (left = 16 || left = 24) -> Some(inner, 32 - left)
+    | _ -> None
+
+let private integerWidth (t: Type) =
+    match t with
+    | Number((Int8 | UInt8), _) -> Some 8
+    | Number((Int16 | UInt16), _) -> Some 16
+    | Number((Int32 | UInt32), _) -> Some 32
+    | _ -> None
+
+/// Upper bound of log2 |e| when e is known to be an integer, operands being in the range of their type
+let rec private integerBits (e: Expr) =
+    match e with
+    | IntegerWrap(_, width) -> Some width
+    | Operation(kind, _, t, _) ->
+        match integerWidth t, kind with
+        | None, _ -> None
+        | Some _, Binary((BinaryPlus | BinaryMinus), left, right) ->
+            Option.map2 (fun left right -> max left right + 1) (integerBits left) (integerBits right)
+        | Some _, Binary(BinaryMultiply, left, right) -> Option.map2 (+) (integerBits left) (integerBits right)
+        | Some _,
+          Binary((BinaryModulus | BinaryShiftLeft | BinaryShiftRightSignPropagating | BinaryShiftRightZeroFill | BinaryOrBitwise | BinaryXorBitwise | BinaryAndBitwise),
+                 _,
+                 _)
+        | Some _, Unary((UnaryMinus | UnaryPlus | UnaryNotBitwise), _) -> Some 32
+        | Some _, _ -> None
+    | _ -> integerWidth e.Type
+
+let private maxExactIntegerBits = 53
+
+let private unwrapInt32Operand (width: int) (e: Expr) =
+    match e with
+    | IntegerWrap(inner, innerWidth) when innerWidth >= width -> inner
+    | _ -> e
+
+let private unwrapArithmeticOperands (width: int) (combineBits: int -> int -> int) (left: Expr) (right: Expr) =
+    let unwrap e =
+        match e with
+        | IntegerWrap(inner, innerWidth) when innerWidth >= width && Option.isSome (integerBits inner) -> inner
+        | _ -> e
+
+    let isExact (left, right) =
+        match integerBits left, integerBits right with
+        | Some leftBits, Some rightBits -> combineBits leftBits rightBits <= maxExactIntegerBits
+        | _ -> false
+
+    [ unwrap left, unwrap right; unwrap left, right; left, unwrap right ]
+    |> List.tryFind isExact
+    |> Option.defaultValue (left, right)
+
 let applyOp (com: ICompiler) (ctx: Context) r t opName (args: Expr list) =
     let args =
         match opName, args with
@@ -1014,6 +1111,60 @@ let applyOp (com: ICompiler) (ctx: Context) r t opName (args: Expr list) =
         match t with
         | Number(UInt32, _) -> Operation(Binary(BinaryShiftRightZeroFill, operation, makeIntConst 0), Tags.empty, t, r)
         | _ -> operation
+
+    let truncateNarrowUnsigned operation =
+        match t with
+        | Number(UInt8, _) -> binOp BinaryAndBitwise operation (makeIntConst 0xFF)
+        | Number(UInt16, _) -> binOp BinaryAndBitwise operation (makeIntConst 0xFFFF)
+        | _ -> truncateUnsigned operation
+
+    let signExtend (bits: int) operation =
+        binOp BinaryShiftRightSignPropagating (binOp BinaryShiftLeft operation (makeIntConst bits)) (makeIntConst bits)
+
+    let truncateNarrow operation =
+        match t with
+        | Number(Int8, _) -> signExtend 24 operation
+        | Number(Int16, _) -> signExtend 16 operation
+        | _ -> truncateNarrowUnsigned operation
+
+    let truncateArithmetic operation =
+        match t with
+        | Number(Int32, _) -> binOp BinaryOrBitwise operation (makeIntConst 0)
+        | Number((Int8 | Int16 | UInt8 | UInt16 | UInt32), _) -> truncateNarrow operation
+        | _ -> operation
+
+    let addOrSubtract op left right =
+        let left, right =
+            match integerWidth t with
+            | Some width -> unwrapArithmeticOperands width (fun left right -> max left right + 1) left right
+            | None -> left, right
+
+        binOp op left right |> truncateArithmetic
+
+    let multiply left right =
+        match t with
+        | Number((Int32 | UInt32), _) ->
+            let args = [ unwrapInt32Operand 32 left; unwrapInt32Operand 32 right ]
+
+            Helper.GlobalCall("Math", t, args, memb = "imul", ?loc = r) |> truncateUnsigned
+        | _ ->
+            let left, right =
+                match integerWidth t with
+                | Some width -> unwrapArithmeticOperands width (+) left right
+                | None -> left, right
+
+            binOp BinaryMultiply left right |> truncateArithmetic
+
+    let int32Op op left right =
+        binOp op (unwrapInt32Operand 32 left) (unwrapInt32Operand 32 right)
+
+    let resultWidth = integerWidth t |> Option.defaultValue 32
+
+    let maskNarrowShiftCount argTypes count =
+        match argTypes with
+        | Number((Int8 | UInt8), _) :: _ -> maskShiftCount 7 count
+        | Number((Int16 | UInt16), _) :: _ -> maskShiftCount 15 count
+        | _ -> count
 
     let logicOp op left right =
         Operation(Logical(op, left, right), Tags.empty, Boolean, r)
@@ -1040,41 +1191,44 @@ let applyOp (com: ICompiler) (ctx: Context) r t opName (args: Expr list) =
                     | _ -> expr
 
                 binOp BinaryPlus (nullAsEmpty left) (nullAsEmpty right)
-            // fickl: uint32 arithmetic wraps modulo 2^32 on .NET, as its bitwise operators already do here (#1550)
-            | _ -> binOp BinaryPlus left right |> truncateUnsigned
+            | _ -> addOrSubtract BinaryPlus left right
         | Operators.subtraction, [ left; right ] ->
             match argTypes with
             | Char :: _ -> binOpChar BinaryMinus left right
-            | _ -> binOp BinaryMinus left right |> truncateUnsigned
-        | Operators.multiply, [ left; right ] ->
-            match t with
-            // A full 32 x 32 product can exceed 2^53 and lose its low bits as a JS number; Math.imul keeps them
-            | Number(UInt32, _) ->
-                Helper.GlobalCall("Math", t, [ left; right ], memb = "imul", ?loc = r)
-                |> truncateUnsigned
-            | _ -> binOp BinaryMultiply left right
+            | _ -> addOrSubtract BinaryMinus left right
+        | Operators.multiply, [ left; right ] -> multiply left right
         | (Operators.division | Operators.divideByInt), [ left; right ] ->
             match argTypes with
+            | Number((Int8 | Int16 | UInt32), _) :: _ -> binOp BinaryDivide left right |> truncateNarrow
             // Floor result of integer divisions (see #172)
             | Number(Integers _, _) :: _ -> binOp BinaryDivide left right |> fastIntFloor
             | _ -> binOp BinaryDivide left right
         | Operators.modulus, [ left; right ] -> binOp BinaryModulus left right
-        | Operators.leftShift, [ left; right ] -> binOp BinaryShiftLeft left right |> truncateUnsigned // See #1530
+        | Operators.leftShift, [ left; right ] ->
+            let right = maskNarrowShiftCount argTypes (unwrapInt32Operand 32 right)
+
+            binOp BinaryShiftLeft (unwrapInt32Operand resultWidth left) right
+            |> truncateNarrow // See #1530
         | Operators.rightShift, [ left; right ] ->
+            let left = unwrapInt32Operand 32 left
+            let right = maskNarrowShiftCount argTypes (unwrapInt32Operand 32 right)
+
             match argTypes with
             | Number(UInt32, _) :: _ -> binOp BinaryShiftRightZeroFill left right // See #646
             | _ -> binOp BinaryShiftRightSignPropagating left right
-        | Operators.bitwiseAnd, [ left; right ] -> binOp BinaryAndBitwise left right |> truncateUnsigned
-        | Operators.bitwiseOr, [ left; right ] -> binOp BinaryOrBitwise left right |> truncateUnsigned
-        | Operators.exclusiveOr, [ left; right ] -> binOp BinaryXorBitwise left right |> truncateUnsigned
+        | Operators.bitwiseAnd, [ left; right ] -> int32Op BinaryAndBitwise left right |> truncateUnsigned
+        | Operators.bitwiseOr, [ left; right ] -> int32Op BinaryOrBitwise left right |> truncateUnsigned
+        | Operators.exclusiveOr, [ left; right ] -> int32Op BinaryXorBitwise left right |> truncateUnsigned
         | Operators.booleanAnd, [ left; right ] -> logicOp LogicalAnd left right
         | Operators.booleanOr, [ left; right ] -> logicOp LogicalOr left right
         | Operators.logicalNot, [ operand ] ->
-            match t with
-            // ~ works on 32 bits: keep the complement of a byte or uint16 in its range
-            | Number(UInt8, _) -> binOp BinaryAndBitwise (unOp UnaryNotBitwise operand) (makeIntConst 0xFF)
-            | Number(UInt16, _) -> binOp BinaryAndBitwise (unOp UnaryNotBitwise operand) (makeIntConst 0xFFFF)
-            | _ -> unOp UnaryNotBitwise operand |> truncateUnsigned
+            let width =
+                match t with
+                | Number((UInt8 | UInt16), _) -> resultWidth
+                | _ -> 32
+
+            unOp UnaryNotBitwise (unwrapInt32Operand width operand)
+            |> truncateNarrowUnsigned
         | Operators.unaryNegation, [ operand ] ->
             match argTypes with
             | Number(Int8, _) :: _ -> Helper.LibCall(com, "Int32", "op_UnaryNegation_Int8", t, args, ?loc = r)
@@ -1100,20 +1254,16 @@ let applyOp (com: ICompiler) (ctx: Context) r t opName (args: Expr list) =
         Helper.LibCall(com, "Decimal", opName, t, args, argTypes, ?loc = r)
     | Number(BigIntegers kind, _) :: _ ->
         let args =
-            match kind, args with
-            // .NET masks the shift count by the operand's width, as JS does for 32 bits; BigInteger does not
-            | BigInt, _ -> args
-            | _, [ value; count ] when opName = Operators.leftShift || opName = Operators.rightShift ->
-                let mask =
-                    match kind with
-                    | Int128
-                    | UInt128 -> 127
-                    | _ -> 63
-
-                [
-                    value
-                    Operation(Binary(BinaryAndBitwise, count, makeIntConst mask), Tags.empty, count.Type, None)
-                ]
+            match opName, args with
+            | (Operators.leftShift | Operators.rightShift), [ left; right ] ->
+                match kind with
+                | Int128
+                | UInt128 -> [ left; maskShiftCount 127 right ]
+                | Int64
+                | UInt64
+                | NativeInt
+                | UNativeInt -> [ left; maskShiftCount 63 right ]
+                | _ -> args
             | _ -> args
 
         let op = Helper.LibCall(com, "BigInt", opName, t, args, argTypes, ?loc = r)
@@ -1506,6 +1656,8 @@ let tryEntityIdent (com: Compiler) entFullName =
     | Types.exception_ -> makeImportLib com Any "Exception" "Util" |> Some
     | "System.AggregateException" -> makeImportLib com Any "AggregateException" "Util" |> Some
     | "System.OperationCanceledException" -> makeImportLib com Any "OperationCanceledException" "AsyncBuilder" |> Some
+    | "System.Threading.Tasks.TaskCanceledException" ->
+        makeImportLib com Any "TaskCanceledException" "AsyncBuilder" |> Some
     | "System.Collections.Generic.KeyNotFoundException" ->
         makeImportLib com Any "KeyNotFoundException" "System.Collections.Generic"
         |> Some
@@ -2443,6 +2595,8 @@ let operators (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr o
             | Number(Int64, _) -> "Range", "rangeInt64", addStep args
             | Number(UInt64, _) -> "Range", "rangeUInt64", addStep args
             | Number(Decimal, _) -> "Range", "rangeDecimal", addStep args
+            | Number(Float32, _) -> "Range", "rangeSingle", addStep args
+            | Number(Float64, _) -> "Range", "rangeFloat", addStep args
             | Number(Numbers _, _) -> "Range", "rangeDouble", addStep args
             | Number(BigIntegers _, _) -> "Range", "rangeBigInt", addStep args
             | x -> FableError "Unsupported range type: %A{x}" |> raise
@@ -2485,6 +2639,19 @@ let operators (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr o
             makeThrow r t (error com (str "")) |> Some
     // Math functions
     // TODO: optimize square pow: x * x
+    | "PowInteger", [ ExprType(Number(Integers kind, _)); _ ] ->
+        let _, _, unsigned, bitsize = getParseParams kind
+        let args = args @ [ makeBoolConst unsigned; makeIntConst bitsize ]
+
+        Helper.LibCall(com, "Int32", "pown", t, args, ?loc = r) |> Some
+    | "PowInteger", [ ExprType(Number(BigInt, _)); _ ] ->
+        Helper.LibCall(com, "BigInt", "pown", t, args, i.SignatureArgTypes, ?loc = r)
+        |> Some
+    | "PowInteger", [ ExprType(Number(BigIntegers kind, _)); _ ] ->
+        let bits, signed = getBigIntegerParams kind
+        let args = makeIntConst bits :: args @ [ makeBoolConst signed ]
+
+        Helper.LibCall(com, "BigInt", "pownIntN", t, args, ?loc = r) |> Some
     | "Pow", _
     | "PowInteger", _
     | "op_Exponentiation", _ ->
@@ -2523,8 +2690,18 @@ let operators (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr o
         | ExprType(Number(Decimal, _)) :: _ ->
             Helper.LibCall(com, "Decimal", "abs", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
             |> Some
+        | ExprType(Number((Int64 | NativeInt | Int128 as kind), _)) :: _ ->
+            let bits, _ = getBigIntegerParams kind
+
+            Helper.LibCall(com, "BigInt", "absIntN", t, makeIntConst bits :: args, ?loc = r)
+            |> Some
         | ExprType(Number(BigIntegers _, _)) :: _ ->
             Helper.LibCall(com, "BigInt", "abs", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
+            |> Some
+        | ExprType(Number((Int8 | Int16 | Int32 as kind), _)) :: _ ->
+            let _, _, _, bitsize = getParseParams kind
+
+            Helper.LibCall(com, "Int32", "abs", t, args @ [ makeIntConst bitsize ], ?loc = r)
             |> Some
         | _ -> math r t args i.SignatureArgTypes i.CompiledName |> Some
     | ("Acos" | "Acosh" | "Asin" | "Asinh" | "Atan" | "Atan2" | "Atanh" | "Cbrt" | "Cos" | "Cosh" | "Exp" | "Log" | "Log2" | "Log10" | "Sin" | "Sinh" | "Sqrt" | "Tan" | "Tanh"),
@@ -2573,13 +2750,24 @@ let operators (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr o
     | "op_Dereference", [ arg ] -> getRefCell com r t arg |> Some
     | "op_ColonEquals", [ o; v ] -> setRefCell com r o v |> Some
     | "Ref", [ arg ] -> makeRefCellFromValue com r arg |> Some
-    | ("Increment" | "Decrement"), _ ->
-        if i.CompiledName = "Increment" then
-            "void($0.contents++)"
-        else
-            "void($0.contents--)"
-        |> emitExpr r t args
-        |> Some
+    | ("Increment" | "Decrement"), [ arg ] ->
+        let opName =
+            if i.CompiledName = "Increment" then
+                Operators.addition
+            else
+                Operators.subtraction
+
+        let update cell =
+            let current = getRefCell com None Int32.Number cell
+
+            applyOp com ctx None Int32.Number opName [ current; makeIntConst 1 ]
+            |> setRefCell com r cell
+
+        match arg with
+        | IdentExpr _ -> update arg |> Some
+        | _ ->
+            let ident = makeUniqueIdent com ctx arg.Type "refCell"
+            Let(ident, arg, update (IdentExpr ident)) |> Some
     // Concatenates two lists
     | "op_Append", _ ->
         Helper.LibCall(com, "List", "append", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
@@ -2722,9 +2910,26 @@ let chars (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr optio
     | "ToUpperInvariant"
     | "ToLower"
     | "ToLowerInvariant" ->
-        // A char's case mapping keeps it one character, unlike String's
-        Helper.LibCall(com, "Char", Naming.lowerFirst i.CompiledName, t, List.truncate 1 args, ?loc = r)
-        |> Some
+        let methName = Naming.lowerFirst i.CompiledName
+
+        match args with
+        | [ c ] -> Helper.LibCall(com, "Char", methName, t, [ c ], [ c.Type ], ?loc = r) |> Some
+        | [ c; culture ] ->
+            // Fable can only build CultureInfo.InvariantCulture, so use the invariant mapping
+            let call (c: Expr) =
+                Helper.LibCall(com, "Char", methName + "Invariant", t, [ c ], [ c.Type ], ?loc = r)
+
+            match culture with
+            | InvariantCulture -> Some(call c)
+            | _ ->
+                WarningCodes.cultureInfoIgnored |> addWarningWithCode com ctx.InlinePath r
+
+                if canHaveSideEffects com culture then
+                    let ident = makeUniqueIdent com ctx c.Type "c"
+                    Let(ident, c, Sequential [ culture; call (IdentExpr ident) ]) |> Some
+                else
+                    Some(call c)
+        | _ -> None
     | "ToString" -> toString com ctx r args |> Some
     | "GetUnicodeCategory"
     | "IsControl"
@@ -3033,6 +3238,11 @@ let strings (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr opt
             "Normalization expects an optional System.Text.NormalizationForm"
             |> addErrorAndReturnNull com ctx.InlinePath r
             |> Some
+    | "Replace", Some c, [ _oldValue; _newValue; _ignoreCase; _culture ] ->
+        WarningCodes.cultureInfoIgnored |> addWarningWithCode com ctx.InlinePath r
+
+        Helper.LibCall(com, "String", "replace", t, args, i.SignatureArgTypes, thisArg = c, ?loc = r)
+        |> Some
     | Patterns.SetContains implementedStringFunctions, thisArg, args ->
         let args =
             match i.CompiledName, args with
@@ -3407,6 +3617,7 @@ let collectionExtensions
     | "InsertRange", None, [ ar; idx; arg ] ->
         Helper.LibCall(com, "Array", "insertRangeInPlace", t, [ idx; arg; ar ], ?loc = r)
         |> Some
+    | "TryAdd", None, [ _; _; _ ] -> Helper.LibCall(com, "MapUtil", "tryAddToDict", t, args, ?loc = r) |> Some
     | _ -> None
 
 /// fickl: the start and end arguments of `substring` or `subarray` for a start and a length. A start that is not a
@@ -3688,18 +3899,24 @@ let arrayModule (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (_: Ex
         | Array(t2, _), value ->
             let value = value |> Option.defaultWith (fun () -> getZero com ctx t2)
             // If we don't fill the array some operations may behave unexpectedly, like Array.prototype.reduce
-            let fill size =
-                Helper.LibCall(com, "Array", "fill", t, [ newArrayAlloc size t2; makeIntConst 0; size; value ])
-
-            match size with
-            | IdentExpr _
-            | Value(NumberConstant _, _) -> fill size
-            | _ ->
-                let n = makeUniqueIdent com ctx size.Type "n"
-                Let(n, size, fill (IdentExpr n))
+            Helper.InstanceCall(newArrayAlloc size t2, "fill", t, [ value ])
         | _ ->
             $"Expecting an array type but got %A{t}"
             |> addErrorAndReturnNull com ctx.InlinePath r
+
+    let isTypedArray (e: Expr) =
+        match e.Type with
+        | Array(elemType, kind) ->
+            match elemType with
+            | TypedArrayCompatible com kind _ -> true
+            | _ -> false
+        | _ -> false
+
+    let isTypedIntegerArray elemType kind =
+        match elemType with
+        | Number((Float32 | Float64), _) -> false
+        | TypedArrayCompatible com kind _ -> true
+        | _ -> false
 
     match i.CompiledName, args with
     | "ToSeq", [ arg ] -> Some arg
@@ -3725,7 +3942,20 @@ let arrayModule (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (_: Ex
 
         newArrayAlloc (makeIntConst 0) t |> Some
     | "IsEmpty", [ ar ] -> eq (getFieldWith r (Int32.Number) ar "length") (makeIntConst 0) |> Some
-    | Patterns.DicContains nativeArrayFunctions meth, _ ->
+    | ("Sort" | "SortDescending" | "SortInPlace" as meth), [ ExprType(Array(elemType, kind)) ] when
+        isTypedIntegerArray elemType kind
+        ->
+        let libMeth =
+            match meth with
+            | "Sort" -> "sortIntegers"
+            | "SortDescending" -> "sortIntegersDescending"
+            | _ -> "sortIntegersInPlace"
+
+        let args = injectArg com ctx r "Array" (Naming.lowerFirst meth) i.GenericArgs args
+
+        Helper.LibCall(com, "Array", libMeth, t, args, i.SignatureArgTypes, genArgs = i.GenericArgs, ?loc = r)
+        |> Some
+    | Patterns.DicContains nativeArrayFunctions meth, _ when meth = "sort" || not (isTypedArray (List.last args)) ->
         let args, thisArg = List.splitLast args
         let argTypes = List.take (List.length args) i.SignatureArgTypes
         Helper.InstanceCall(thisArg, meth, t, args, argTypes, ?loc = r) |> Some
@@ -3911,12 +4141,71 @@ let nullableModule (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (_:
             Helper.LibCall(com, "Option", "map", t, [ mapping; value ], ?loc = r) |> Some
     | _ -> None
 
+// `some(undefined)` returns a new `Some`, which only `value` unwraps
+let private canBeSomeUndefined (com: ICompiler) (t: Type) =
+    match t with
+    | String
+    | Nullable(String, _) -> false
+    | _ -> canOptionValueBeNull com t
+
+let private optionValue (com: ICompiler) (ctx: Context) r (t: Type) (opt: Expr) =
+    match opt.Type with
+    | Option(genArg, _) when
+        not (mustWrapOption genArg)
+        && not (com.Options.Language = TypeScript && containsFunctionType genArg)
+        ->
+        let value opt =
+            if canOptionValueBeNull com genArg then
+                Get(opt, OptionValue, genArg, r)
+            else
+                let someCons = Helper.LibValue(com, "Option", "Some", Any)
+
+                IfThenElse(
+                    emitExpr None Boolean [ opt; someCons ] "$0 instanceof $1",
+                    getImmutableFieldWith r genArg opt "value",
+                    Get(opt, OptionValue, genArg, r),
+                    r
+                )
+
+        let unwrap opt =
+            IfThenElse(
+                Test(opt, OptionTest false, None),
+                Helper.LibCall(com, "Util", "throwOptionHasNoValue", genArg, []),
+                value opt,
+                r
+            )
+
+        match opt with
+        | _ when canBeSomeUndefined com genArg ->
+            Helper.LibCall(com, "Option", "value", t, [ opt ], genArgs = [ genArg ], ?loc = r)
+        | IdentExpr _ when canOptionValueBeNull com genArg -> unwrap opt
+        | _ ->
+            // TypeScript narrows an option to its value type, which rejects `instanceof Some`
+            let identType =
+                if canOptionValueBeNull com genArg then
+                    opt.Type
+                else
+                    Any
+
+            let ident = makeUniqueIdent com ctx identType "opt"
+            Let(ident, opt, unwrap (IdentExpr ident))
+    | _ -> Helper.LibCall(com, "Option", "value", t, [ opt ], ?loc = r)
+
 // See fable-library-ts/Option.ts for more info on how options behave in Fable runtime
-let options isStruct (com: ICompiler) (_: Context) r (t: Type) (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
+let options
+    isStruct
+    (com: ICompiler)
+    (ctx: Context)
+    r
+    (t: Type)
+    (i: CallInfo)
+    (thisArg: Expr option)
+    (args: Expr list)
+    =
     match i.CompiledName, thisArg with
     | "Some", _ -> NewOption(List.tryHead args, t.Generics.Head, isStruct) |> makeValue r |> Some
     | "get_None", _ -> NewOption(None, t.Generics.Head, isStruct) |> makeValue r |> Some
-    | "get_Value", Some c -> Helper.LibCall(com, "Option", "value", t, [ c ], ?loc = r) |> Some
+    | "get_Value", Some c -> optionValue com ctx r t c |> Some
     | "get_IsSome", Some c -> Test(c, OptionTest true, r) |> Some
     | "get_IsNone", Some c -> Test(c, OptionTest false, r) |> Some
     | _ -> None
@@ -3929,7 +4218,7 @@ let optionModule isStruct (com: ICompiler) (ctx: Context) r (t: Type) (i: CallIn
 
     match i.CompiledName, args with
     | "None", _ -> NewOption(None, t, isStruct) |> makeValue r |> Some
-    | "GetValue", [ c ] -> Helper.LibCall(com, "Option", "value", t, args, ?loc = r) |> Some
+    | "GetValue", [ c ] -> optionValue com ctx r t c |> Some
     | ("OfObj" | "OfNullable"), _ ->
         Helper.LibCall(com, "Option", "ofNullable", t, args, genArgs = i.GenericArgs, ?loc = r)
         |> Some
@@ -3967,12 +4256,11 @@ let optionModule isStruct (com: ICompiler) (ctx: Context) r (t: Type) (i: CallIn
     | "OrElse", _ -> Helper.LibCall(com, "Option", "orElse", t, List.rev args, ?loc = r) |> Some
     | "OrElseWith", [ ifNoneThunk; opt ] -> Options.orElseWith com ctx r t ifNoneThunk opt |> Some
     | "Iterate", [ action; opt ] -> Options.iterate com ctx r t action opt |> Some
-    | ("Count" | "Contains" | "Exists" | "Fold" | "ForAll" as meth), _ ->
-        let meth =
-            match meth with
-            | "Count" -> "length"
-            | meth -> Naming.lowerFirst meth
-
+    | "Count", [ opt ] ->
+        IfThenElse(Test(opt, OptionTest true, None), makeIntConst 1, makeIntConst 0, r)
+        |> Some
+    | ("Contains" | "Exists" | "Fold" | "ForAll" as meth), _ ->
+        let meth = Naming.lowerFirst meth
         let args = args |> List.replaceLast (toArray None t)
         let args = injectArg com ctx r "Seq" meth i.GenericArgs args
 
@@ -4104,11 +4392,7 @@ let parseNum (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr op
         | Types.float64 -> true
         | _ -> false
 
-    let supportedFloatStyles =
-        int (
-            System.Globalization.NumberStyles.Any
-            &&& ~~~System.Globalization.NumberStyles.AllowCurrencySymbol
-        )
+    let supportedFloatStyles = int System.Globalization.NumberStyles.Any
 
     let checkFormatProvider meth hasStyle =
         let acceptedArgs =
@@ -4155,19 +4439,10 @@ let parseNum (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr op
     | "IsInfinity", [ _ ] when isFloat ->
         Helper.LibCall(com, "Double", "isInfinity", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
-    | "IsInfinity", [ _ ] when isFloat ->
-        Helper.LibCall(com, "Double", "isInfinity", t, args, i.SignatureArgTypes, ?loc = r)
-        |> Some
     | ("Min" | "Max" | "MinMagnitude" | "MaxMagnitude" | "Clamp"), _ -> operators com ctx r t i thisArg args
     | ("Parse" | "TryParse") as meth, str :: (ExprType(Number(Int32, _)) as style) :: _ ->
         match style with
-        | NumberConst(NumberValue.Int32 style, _) when
-            (if isFloatOrDecimalType then
-                 style &&& ~~~supportedFloatStyles <> 0
-             else
-                 style <> int System.Globalization.NumberStyles.HexNumber
-                 && style <> int System.Globalization.NumberStyles.Integer)
-            ->
+        | NumberConst(NumberValue.Int32 style, _) when isFloatOrDecimalType && style &&& ~~~supportedFloatStyles <> 0 ->
             WarningCodes.numberStylesIgnored style
             |> addWarningWithCode com ctx.InlinePath r
         | _ -> ()
@@ -4184,7 +4459,7 @@ let parseNum (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr op
             | Types.float64 ->
                 System.Globalization.NumberStyles.Float
                 ||| System.Globalization.NumberStyles.AllowThousands
-            | _ -> System.Globalization.NumberStyles.Any
+            | _ -> System.Globalization.NumberStyles.Integer
 
         parseCall meth str args (makeIntConst (int style)) |> Some
     | "Pow", _ ->
@@ -4259,15 +4534,6 @@ let decimals (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (thisArg:
     | ("Compare" | "CompareTo" | "Equals" | "GetHashCode"), _ -> valueTypes com ctx r t i thisArg args
     | _, _ -> None
 
-/// The `NumberStyles` flags `BigInt.parse` honours: white space, a leading sign and the hexadecimal
-/// and binary specifiers. It rejects a string that needs any other flag.
-let private bigintParseStyles =
-    int (
-        System.Globalization.NumberStyles.Integer
-        ||| System.Globalization.NumberStyles.AllowHexSpecifier
-        ||| enum<System.Globalization.NumberStyles> 1024 // AllowBinarySpecifier
-    )
-
 let bigints (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
     match i.CompiledName, thisArg with
     | ".ctor", None ->
@@ -4303,34 +4569,31 @@ let bigints (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (thisArg: 
     | "Log2", None ->
         Helper.LibCall(com, "BigInt", "ilog2", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
         |> Some
-    | ("Parse" | "TryParse") as meth, None when not args.IsEmpty ->
-        // Every overload is (string, [NumberStyles], [IFormatProvider]), and TryParse ends with the result
-        let str, rest = args.Head, args.Tail
-
-        let style, rest =
-            match rest with
-            | (ExprType(Number(Int32, _)) as style) :: rest ->
-                match style with
-                | NumberConst(NumberValue.Int32 flags, _) when flags &&& ~~~bigintParseStyles <> 0 ->
-                    WarningCodes.numberStylesIgnored flags
-                    |> addWarningWithCode com ctx.InlinePath r
-                | _ -> ()
-
-                style, rest
-            | _ -> makeIntConst (int System.Globalization.NumberStyles.Integer), rest
-
-        let provider, outValue =
+    | ("Parse" | "TryParse") as meth, None ->
+        let inputs, outValue =
             if meth = "TryParse" then
-                List.truncate (rest.Length - 1) rest, List.skip (rest.Length - 1) rest
+                List.splitAt (args.Length - 1) args
             else
-                rest, []
+                args, []
+
+        let str, style, provider =
+            match inputs with
+            | str :: (ExprType(Number(Int32, _)) as style) :: rest -> str, style, List.tryHead rest
+            | str :: rest -> str, makeIntConst (int System.Globalization.NumberStyles.Integer), List.tryHead rest
+            | [] -> failwith "Unexpected BigInteger parse call without arguments"
 
         match provider with
-        | []
-        | [ InvariantCulture ] -> ()
-        | _ -> WarningCodes.formatProviderIgnored |> addWarningWithCode com ctx.InlinePath r
+        | None
+        | Some InvariantCulture -> ()
+        | Some _ -> WarningCodes.formatProviderIgnored |> addWarningWithCode com ctx.InlinePath r
 
-        Helper.LibCall(com, "BigInt", Naming.lowerFirst meth, t, [ str; style ] @ outValue, ?loc = r)
+        let providerArg =
+            match provider, outValue with
+            | Some provider, _ -> [ provider ]
+            | None, [] -> []
+            | None, _ -> [ makeNull () ]
+
+        Helper.LibCall(com, "BigInt", Naming.lowerFirst meth, t, [ str; style ] @ providerArg @ outValue, ?loc = r)
         |> Some
     | meth, callee ->
         let args =
@@ -4484,10 +4747,14 @@ let intrinsicFunctions (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisAr
     // reference: https://msdn.microsoft.com/visualfsharpdocs/conceptual/operatorintrinsics.rangedouble-function-%5bfsharp%5d
     // Type: RangeDouble: float -> float -> float -> float seq
     // Usage: RangeDouble start step stop
-    | ("RangeSByte" | "RangeByte" | "RangeInt16" | "RangeUInt16" | "RangeInt32" | "RangeUInt32" | "RangeSingle" | "RangeDouble"),
-      None,
-      args ->
+    | ("RangeSByte" | "RangeByte" | "RangeInt16" | "RangeUInt16" | "RangeInt32" | "RangeUInt32"), None, args ->
         Helper.LibCall(com, "Range", "rangeDouble", t, args, i.SignatureArgTypes, ?loc = r)
+        |> Some
+    | "RangeDouble", None, args ->
+        Helper.LibCall(com, "Range", "rangeFloat", t, args, i.SignatureArgTypes, ?loc = r)
+        |> Some
+    | "RangeSingle", None, args ->
+        Helper.LibCall(com, "Range", "rangeSingle", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
     | "RangeInt64", None, args ->
         Helper.LibCall(com, "Range", "rangeInt64", t, args, i.SignatureArgTypes, ?loc = r)
@@ -4541,7 +4808,11 @@ let dictionaries (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Exp
             makeComparerFromEqualityComparer eqComp
             |> makeDictionaryWithComparer com r t arg
             |> Some
-        | [ IEnumerable ], [ arg ] -> makeBclDictionary com ctx r t arg |> Some
+        | [ IEnumerable ], [ arg ] ->
+            match t with
+            | DeclaredType(_, [ key; _ ]) when isCompatibleWithNativeComparison com key ->
+                Helper.LibCall(com, "MapUtil", "dictionaryOfSeq", t, [ arg ], ?loc = r) |> Some
+            | _ -> makeBclDictionary com ctx r t arg |> Some
         | [ IEnumerable; IEqualityComparer ], [ arg; eqComp ] ->
             makeComparerFromEqualityComparer eqComp
             |> makeDictionaryWithComparer com r t arg
@@ -4565,6 +4836,9 @@ let dictionaries (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Exp
     | "Add", _ ->
         Helper.LibCall(com, "MapUtil", "addToDict", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
         |> Some
+    | "TryAdd", _ ->
+        Helper.LibCall(com, "MapUtil", "tryAddToDict", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
+        |> Some
     | "get_Item", _ ->
         Helper.LibCall(com, "MapUtil", "getItemFromDict", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
         |> Some
@@ -4579,6 +4853,9 @@ let dictionaries (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Exp
 
 let collections (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
     match i.CompiledName, thisArg with
+    | "get_Item", Some ar ->
+        Helper.LibCall(com, "CollectionUtil", "item", t, ar :: args, genArgs = [ t ], ?loc = r)
+        |> Some
     | ("get_Count" | "get_IsReadOnly" | "Add" | "Remove" | "Clear" | "Contains" | "CopyTo") as meth, Some ar ->
         let meth = Naming.removeGetSetPrefix meth |> Naming.lowerFirst
         Helper.LibCall(com, "CollectionUtil", meth, t, ar :: args, ?loc = r) |> Some
@@ -4741,21 +5018,36 @@ let exceptions (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr 
         match i.DeclaringEntityFullName with
         | "System.Collections.Generic.KeyNotFoundException"
         | BuiltinSystemException _ -> bclType com ctx r t i thisArg args
-        // fickl: a real OperationCanceledException, so `:?` matches it and JS code sees an AbortError
-        | "System.OperationCanceledException" ->
-            let args =
-                Seq.zip args i.SignatureArgTypes
-                |> Seq.takeWhile (fun (_, t) ->
-                    match t with
-                    | String
-                    | DeclaredType({ FullName = Types.exception_ }, _) -> true
-                    | _ -> false
-                )
-                |> Seq.map fst
-                |> Seq.toList
+        // The library classes have no CancellationToken or Task property
+        | "System.OperationCanceledException"
+        | "System.Threading.Tasks.TaskCanceledException" as entName ->
+            let className = entName.Substring(entName.LastIndexOf('.') + 1)
 
-            Helper.LibCall(com, "AsyncBuilder", "OperationCanceledException", t, args, isConstructor = true, ?loc = r)
-            |> Some
+            let construct args =
+                Helper.LibCall(com, "AsyncBuilder", className, t, args, isConstructor = true, ?loc = r)
+
+            match List.tryLast i.SignatureArgTypes with
+            | Some(DeclaredTypeFullName(Types.cancellationToken | Types.task)) ->
+                let args, dropped = List.splitAt (List.length args - 1) args
+
+                if List.exists (canHaveSideEffects com) dropped then
+                    let bindings, args =
+                        args
+                        |> List.map (fun arg ->
+                            if canHaveSideEffects com arg then
+                                let ident = makeUniqueIdent com ctx arg.Type "arg"
+                                Some(ident, arg), IdentExpr ident
+                            else
+                                None, arg
+                        )
+                        |> List.unzip
+
+                    (List.choose id bindings, Sequential(dropped @ [ construct args ]))
+                    ||> List.foldBack (fun (ident, value) body -> Let(ident, value, body))
+                    |> Some
+                else
+                    construct args |> Some
+            | _ -> construct args |> Some
         // fickl: every overload becomes (message, errors), the shape of a JS AggregateError
         | "System.AggregateException" ->
             let args =
@@ -4895,15 +5187,33 @@ let private decodedBytes (com: ICompiler) r t expr =
         toArray r t expr
 
 let convert (com: ICompiler) (ctx: Context) r t (i: CallInfo) (_: Expr option) (args: Expr list) =
+    let stringToParse () =
+        match args, i.SignatureArgTypes with
+        | [ ExprType String as str ], _ -> Some str
+        | [ ExprType String; _ ], [ _; Number _ ] -> None
+        | [ ExprType String as str; provider ], _ ->
+            match provider with
+            | InvariantCulture -> ()
+            | _ -> WarningCodes.formatProviderIgnored |> addWarningWithCode com ctx.InlinePath r
+
+            Some str
+        | _ -> None
+
     match i.CompiledName with
     | "ToSByte"
     | "ToByte"
     | "ToInt16"
     | "ToUInt16"
     | "ToInt32"
-    | "ToUInt32" -> round com args |> toInt com ctx r t |> Some
-    | "ToInt64" -> round com args |> toLong com ctx r t |> Some
-    | "ToUInt64" -> round com args |> toLong com ctx r t |> Some
+    | "ToUInt32" ->
+        match stringToParse () with
+        | Some str -> parseInt com ctx r t str |> Some
+        | None -> round com args |> toInt com ctx r t |> Some
+    | "ToInt64"
+    | "ToUInt64" ->
+        match stringToParse () with
+        | Some str -> parseInt com ctx r t str |> wrapLong com ctx r t |> Some
+        | None -> round com args |> toLong com ctx r t |> Some
     | "ToSingle"
     | "ToDouble" -> toFloat com ctx r t args |> Some
     | "ToDecimal" ->
@@ -5033,8 +5343,53 @@ let private dateEqualsOrCompareTo (com: ICompiler) ctx r t (i: CallInfo) (thisAr
     | "CompareTo", Some thisArg, [ arg ] -> dateCompareToObj com r t thisArg arg |> Some
     | _ -> None
 
+let private warnOnSubMillisecondPrecisionLoss
+    (com: ICompiler)
+    (ctx: Context)
+    r
+    (typeName: string)
+    (i: CallInfo)
+    (args: Expr list)
+    =
+    let ticksPerMillisecond = 10000L
+    let microsecondsPerMillisecond = 1000L
+
+    let isInt32 (e: Expr) =
+        match e.Type with
+        | Number(Int32, NumberInfo.Empty) -> true
+        | _ -> false
+
+    let lossyArg =
+        match typeName, i.CompiledName, args with
+        | ("DateTime" | "DateTimeOffset"), ".ctor", (ExprType(Number(Int64, _)) as ticks) :: _
+        | ("DateTime" | "DateTimeOffset"), "AddTicks", [ ticks ]
+        | "TimeSpan", (".ctor" | "FromTicks"), [ ticks ]
+        | "TimeOnly", ".ctor", [ ExprType(Number(Int64, _)) as ticks ] -> Some(ticks, ticksPerMillisecond)
+        | ("DateTime" | "DateTimeOffset"), ".ctor", _ :: _ :: _ :: _ :: _ :: _ :: _ :: us :: _ when isInt32 us ->
+            Some(us, microsecondsPerMillisecond)
+        | "TimeSpan", ".ctor", [ _; _; _; _; _; us ]
+        | "TimeOnly", ".ctor", [ _; _; _; _; us ] -> Some(us, microsecondsPerMillisecond)
+        | _ -> None
+
+    match lossyArg with
+    | _ when com.Options.JsTemporal -> ()
+    | None -> ()
+    | Some(MaybeCasted(Call(Import({ Selector = "getTicks" }, _, _), _, _, _)), _) -> ()
+    | Some(Value(NumberConstant(NumberValue.Int64 value, _), _), unitsPerMillisecond) when
+        value % unitsPerMillisecond = 0L
+        ->
+        ()
+    | Some(Value(NumberConstant(NumberValue.Int32 value, _), _), unitsPerMillisecond) when
+        int64 value % unitsPerMillisecond = 0L
+        ->
+        ()
+    | Some _ ->
+        WarningCodes.subMillisecondPrecisionDropped typeName
+        |> addWarningWithCode com ctx.InlinePath r
+
 let dateTime (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
     let moduleName = dateTimeModule com
+    warnOnSubMillisecondPrecisionLoss com ctx r "DateTime" i args
 
     match i.CompiledName with
     | ".ctor" ->
@@ -5061,15 +5416,19 @@ let dateTime (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr op
 
                 Helper.LibCall(com, moduleName, "create", t, args, argTypes, ?loc = r) |> Some
 
-            // JavaScript Date doesn't support microseconds precision
             | 8, Number(Int32, NumberInfo.Empty) ->
-                "JavaScript Date doesn't support microseconds precision"
-                |> addError com ctx.InlinePath r
-
-                None
-            // | 8, Number(_, NumberInfo.IsEnum ent) when ent.FullName = "System.DateTimeKind" ->
-            //     "JavaScript Date doesn't support microseconds precision" |> addError com ctx.InlinePath r
-            //     None
+                Helper.LibCall(com, moduleName, "createWithMicroseconds", t, args, i.SignatureArgTypes, ?loc = r)
+                |> Some
+            | 9, Number(_, NumberInfo.IsEnum ent) when
+                ent.FullName = "System.DateTimeKind"
+                && (
+                    match args[7].Type with
+                    | Number(Int32, NumberInfo.Empty) -> true
+                    | _ -> false
+                )
+                ->
+                Helper.LibCall(com, moduleName, "createWithMicroseconds", t, args, i.SignatureArgTypes, ?loc = r)
+                |> Some
 
             | _ ->
                 Helper.LibCall(com, moduleName, "create", t, args, i.SignatureArgTypes, ?loc = r)
@@ -5115,6 +5474,7 @@ let dateTime (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr op
 
 let dateTimeOffset (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
     let moduleName = dateTimeOffsetModule com
+    warnOnSubMillisecondPrecisionLoss com ctx r "DateTimeOffset" i args
 
     match i.CompiledName with
     | ".ctor" ->
@@ -5139,6 +5499,13 @@ let dateTimeOffset (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: E
             | 8 ->
                 Helper.LibCall(com, moduleName, "create", t, args, i.SignatureArgTypes, ?loc = r)
                 |> Some
+            | 9 when
+                (match args[7].Type with
+                 | Number(Int32, NumberInfo.Empty) -> true
+                 | _ -> false)
+                ->
+                Helper.LibCall(com, moduleName, "createWithMicroseconds", t, args, i.SignatureArgTypes, ?loc = r)
+                |> Some
             | _ ->
                 "JavaScript Date doesn't support microseconds precision"
                 |> addError com ctx.InlinePath r
@@ -5148,14 +5515,7 @@ let dateTimeOffset (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: E
         Helper.LibCall(com, moduleName, "fromDate", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
     | "ToString" ->
-        // The Temporal module formats itself; the JS-Date one delegates to Date.toString (dispatches on offset)
-        let toStringModule =
-            if com.Options.JsTemporal then
-                moduleName
-            else
-                "Date"
-
-        Helper.LibCall(com, toStringModule, "toString", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
+        Helper.LibCall(com, moduleName, "toString", t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
         |> Some
     | "get_Offset" ->
         Helper.LibCall(com, moduleName, "offset", t, [ thisArg.Value ], [ thisArg.Value.Type ], ?loc = r)
@@ -5292,6 +5652,7 @@ let dateOnly (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr op
 
 let timeSpans (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
     let moduleName = timeSpanModule com
+    warnOnSubMillisecondPrecisionLoss com ctx r "TimeSpan" i args
 
     let timeSpanLibCall meth args =
         let args = ignoreFormatProvider com ctx r meth args
@@ -5379,6 +5740,7 @@ let timeSpans (com: ICompiler) (ctx: Context) r (t: Type) (i: CallInfo) (thisArg
 
 let timeOnly (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
     let moduleName = timeOnlyModule com
+    warnOnSubMillisecondPrecisionLoss com ctx r "TimeOnly" i args
 
     match i.CompiledName with
     | ".ctor" ->
@@ -5610,12 +5972,15 @@ let random (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr opti
     | _ -> None
 
 let cancels (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
+    let isRegistration =
+        i.DeclaringEntityFullName = "System.Threading.CancellationTokenRegistration"
+
     match i.CompiledName with
     | "get_None" // TODO: implement as non-cancellable token
     | ".ctor" ->
         Helper.LibCall(com, "Async", "createCancellationToken", t, args, i.SignatureArgTypes)
         |> Some
-    | "get_Token" -> thisArg
+    | "get_Token" when not isRegistration -> thisArg
     | "Cancel"
     | "CancelAfter"
     | "get_IsCancellationRequested"
@@ -5635,8 +6000,23 @@ let cancels (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr opt
             ?loc = r
         )
         |> Some
+    | "CreateLinkedTokenSource" ->
+        let tokens =
+            match args with
+            | [ ExprType(Array _) as tokens ] -> tokens
+            | tokens -> makeArray (List.head i.SignatureArgTypes) tokens
+
+        Helper.LibCall(com, "Async", "createLinkedTokenSource", t, [ tokens ], ?loc = r)
+        |> Some
+    // A default registration is null, see disposables
+    | "Dispose" when isRegistration ->
+        Helper.LibCall(com, "Util", "disposeSafe", t, [ thisArg.Value ], ?loc = r)
+        |> Some
+    | "Unregister" when isRegistration ->
+        Helper.LibCall(com, "Async", "unregister", t, [ thisArg.Value ], ?loc = r)
+        |> Some
     // TODO: Add check so CancellationTokenSource cannot be cancelled after disposed?
-    | "Dispose" -> Null Type.Unit |> makeValue r |> Some
+    | "Dispose" -> Helper.InstanceCall(thisArg.Value, i.CompiledName, t, [], ?loc = r) |> Some
     | "Register" ->
         Helper.InstanceCall(thisArg.Value, "register", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
@@ -5654,7 +6034,21 @@ let activator (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr o
         Helper.LibCall(com, "Reflection", "createInstance", t, args, ?loc = r) |> Some
     | _ -> None
 
-let regex com (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
+let private isTimeSpan =
+    function
+    | DeclaredTypeFullName Types.timespan -> true
+    | _ -> false
+
+let private regexCall
+    com
+    (ctx: Context)
+    r
+    t
+    (i: CallInfo)
+    (thisArg: Expr option)
+    (args: Expr list)
+    (argTypes: Type list)
+    =
     let propInt p callee = getExpr r t callee (makeIntConst p)
     let propStr p callee = getExpr r t callee (makeStrConst p)
 
@@ -5698,51 +6092,51 @@ let regex com (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Exp
             |> addErrorAndReturnNull com ctx.InlinePath r
             |> Some
     | "get_Value" ->
-        if
-            isGroup
-        // In JS Regex group values can be undefined, ensure they're empty strings #838
-        then
-            Operation(Logical(LogicalOr, thisArg.Value, makeStrConst ""), Tags.empty, t, r)
+        if isGroup then
+            Helper.LibCall(com, "RegExp", "groupValue", t, [ thisArg.Value ], ?loc = r)
             |> Some
         else
             emitExpr r t [ thisArg.Value ] "$0?.[0] ?? \"\"" |> Some
     | "get_Length" ->
         if isGroup then
-            // Same as get_Value, the group can be undefined
-            emitExpr r t [ thisArg.Value ] "($0 ?? \"\").length" |> Some
+            Helper.LibCall(com, "RegExp", "groupValue", String, [ thisArg.Value ])
+            |> propStr "length"
+            |> Some
         else
             emitExpr r t [ thisArg.Value ] "($0?.[0] ?? \"\").length" |> Some
     // Group
-    | "get_Success" -> nullCheck r false thisArg.Value |> Some
+    | "get_Success" ->
+        if isGroup then
+            Helper.LibCall(com, "RegExp", "groupSuccess", t, [ thisArg.Value ], ?loc = r)
+            |> Some
+        else
+            emitExpr r t [ thisArg.Value ] "$0?.[0] != null" |> Some
     // Match
-    | "get_Groups" -> emitExpr r t [ thisArg.Value ] "$0 ?? [undefined]" |> Some
+    | "get_Groups" -> Helper.LibCall(com, "RegExp", "groups", t, [ thisArg.Value ], ?loc = r) |> Some
     // MatchCollection & GroupCollection
     | "get_Item" when i.DeclaringEntityFullName = Types.regexGroupCollection ->
         // can be group index or group name
         //        `m.Groups.[0]` `m.Groups.["name"]`
         match (args |> List.head).Type with
         | String ->
-            // name
-            (* `groups` might not exist -> check first:
-                (`m`: `thisArg.Value`; `name`: `args.Head`)
-                  ```ts
-                  m.groups?.[name]
-                  ```
-                or here
-                  ```ts
-                  m.groups && m.groups[name]
-                  ```
-            *)
-            let groups = propStr "groups" thisArg.Value
-            let getItem = getExpr r t groups args.Head
-
-            Operation(Logical(LogicalAnd, groups, getItem), Tags.empty, t, None) |> Some
+            Helper.LibCall(com, "RegExp", "groupByName", t, [ thisArg.Value; args.Head ], ?loc = r)
+            |> Some
         | _ ->
             // index
             getExpr r t thisArg.Value args.Head |> Some
-    | "get_Item" -> getExpr r t thisArg.Value args.Head |> Some
+    | "get_Item" ->
+        Helper.LibCall(com, "RegExp", "matchAt", t, thisArg.Value :: args, ?loc = r)
+        |> Some
     | "get_Count" -> propStr "length" thisArg.Value |> Some
     | "GetEnumerator" -> getEnumerator com r t thisArg.Value |> Some
+    | "get_Name" ->
+        if isGroup then
+            "Accessing name of Regex groups is not supported"
+            |> addErrorAndReturnNull com ctx.InlinePath r
+            |> Some
+        else
+            makeStrConst "0" |> Some
+    | "Count"
     | "IsMatch"
     | "Match"
     | "Matches" as meth ->
@@ -5758,14 +6152,88 @@ let regex com (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Exp
 
             [ reg; input ] |> Some
         | _ -> None
-        |> Option.map (fun args ->
-            Helper.LibCall(com, "RegExp", Naming.lowerFirst meth, t, args, i.SignatureArgTypes, ?loc = r)
-        )
-    | meth ->
-        let meth = Naming.removeGetSetPrefix meth |> Naming.lowerFirst
-
-        Helper.LibCall(com, "RegExp", meth, t, args, i.SignatureArgTypes, ?thisArg = thisArg, ?loc = r)
+        |> Option.map (fun args -> Helper.LibCall(com, "RegExp", Naming.lowerFirst meth, t, args, argTypes, ?loc = r))
+    | "Escape"
+    | "Unescape"
+    | "Replace"
+    | "Split"
+    | "NextMatch"
+    | "Result"
+    | "GetGroupNames"
+    | "GroupNameFromNumber"
+    | "GroupNumberFromName" as meth ->
+        Helper.LibCall(com, "RegExp", Naming.lowerFirst meth, t, args, argTypes, ?thisArg = thisArg, ?loc = r)
         |> Some
+    | "GetGroupNumbers" ->
+        let expr =
+            Helper.LibCall(com, "RegExp", "getGroupNumbers", t, args, argTypes, ?thisArg = thisArg, ?loc = r)
+
+        if com.Options.TypedArrays then
+            expr |> Some
+        else
+            toArray r t expr |> Some
+    | _ -> None
+
+let regex (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
+    let isTimeout =
+        if args.Length = i.SignatureArgTypes.Length then
+            i.SignatureArgTypes |> List.map isTimeSpan
+        else
+            args |> List.map (fun arg -> isTimeSpan arg.Type)
+
+    let isInfiniteTimeout =
+        function
+        | TypeCast(Value(NumberConstant(NumberValue.Float64 -1., _), _), _) -> true
+        | _ -> false
+
+    let hasTimeoutCheck =
+        List.zip isTimeout args
+        |> List.exists (fun (isTimeout, arg) -> isTimeout && not (isInfiniteTimeout arg))
+
+    let bindings, args =
+        if hasTimeoutCheck then
+            args
+            |> List.map (fun arg ->
+                if canHaveSideEffects com arg then
+                    let ident = makeUniqueIdent com ctx arg.Type "arg"
+                    Some(ident, arg), IdentExpr ident
+                else
+                    None, arg
+            )
+            |> List.unzip
+        else
+            [], args
+
+    let timeouts, args =
+        List.zip isTimeout args
+        |> List.partition fst
+        |> fun (timeouts, args) -> List.map snd timeouts, List.map snd args
+
+    let argTypes = i.SignatureArgTypes |> List.filter (isTimeSpan >> not)
+
+    let timeoutChecks =
+        timeouts
+        |> List.filter (isInfiniteTimeout >> not)
+        |> List.map (fun timeout ->
+            let ms =
+                if com.Options.JsTemporal then
+                    let t = Number(Float64, NumberInfo.Empty)
+                    Helper.LibCall(com, timeSpanModule com, "totalMilliseconds", t, [ timeout ])
+                else
+                    timeout
+
+            Helper.LibCall(com, "RegExp", "checkMatchTimeout", Unit, [ ms ], ?loc = r)
+        )
+
+    regexCall com ctx r t i thisArg args argTypes
+    |> Option.map (fun call ->
+        if List.isEmpty timeoutChecks then
+            call
+        else
+            let body = Sequential(timeoutChecks @ [ call ])
+
+            List.foldBack (fun (ident, value) body -> Let(ident, value, body)) (List.choose id bindings) body
+    )
 
 let encoding (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr option) (args: Expr list) =
     match i.CompiledName, thisArg, args.Length with
@@ -5937,7 +6405,7 @@ let asyncs com (ctx: Context) r t (i: CallInfo) (_: Expr option) (args: Expr lis
     | "RunSynchronously" -> None
     // Task<T> is Promise<T> in JS/TS
     | "AwaitTask" ->
-        Helper.LibCall(com, "Async", "awaitPromise", t, args, i.SignatureArgTypes, genArgs = i.GenericArgs, ?loc = r)
+        Helper.LibCall(com, "Async", "awaitTask", t, args, i.SignatureArgTypes, genArgs = i.GenericArgs, ?loc = r)
         |> Some
     // Fable.Core extensions
     | meth ->
@@ -6048,6 +6516,14 @@ let tasks (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr optio
             isConstructor = true,
             ?loc = r
         )
+        |> Some
+    // Like awaiting on .NET, awaiters see the first exception of the seq overloads
+    | Some x, ("SetException" | "TrySetException" as meth) when
+        (match i.SignatureArgTypes with
+         | [ IEnumerable ] -> true
+         | _ -> false)
+        ->
+        Helper.InstanceCall(x, meth + "s", t, args, i.SignatureArgTypes, ?loc = r)
         |> Some
     | Some x, meth ->
         Helper.InstanceCall(x, meth, t, args, i.SignatureArgTypes, genArgs = i.GenericArgs, ?loc = r)
@@ -6566,7 +7042,7 @@ let types (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr optio
             | "get_FullName"
             | "get_Namespace" when hasAnonymousRecord exprType -> None
             | "get_FullName" -> getTypeFullName false exprType |> returnString r
-            | "get_Namespace" -> getTypeFullName false exprType |> splitFullName |> fst |> returnString r
+            | "get_Namespace" -> getTypeNamespace exprType |> returnString r
             | "get_IsArray" ->
                 match exprType with
                 | Array _ -> true
@@ -6610,6 +7086,7 @@ let types (com: ICompiler) (ctx: Context) r t (i: CallInfo) (thisArg: Expr optio
                         DelegateType(argTypes, returnType)
                     | Tuple(_, isStruct) -> Tuple(newGen, isStruct)
                     | DeclaredType(ent, _) -> DeclaredType(ent, newGen)
+                    | AnonymousRecordType(fieldNames, _, isStruct) -> AnonymousRecordType(fieldNames, newGen, isStruct)
                     | t -> t
 
                 makeTypeInfo (changeRangeToCallSite ctx.InlinePath exprRange) exprType |> Some
@@ -6743,7 +7220,11 @@ let tryField com returnTyp ownerTyp fieldName =
     | Builtin BclRune, "ReplacementChar" -> TypeCast(makeIntConst 0xFFFD, returnTyp) |> Some
     | Builtin BclTimeSpan, "Zero" when com.Options.JsTemporal ->
         Helper.LibCall(com, "TimeSpanTemporal", "zero", returnTyp, []) |> Some
-    | Builtin BclTimeSpan, "Zero" -> makeIntConst 0 |> Some
+    | Builtin BclTimeSpan, "Zero" -> TypeCast(makeIntConst 0, returnTyp) |> Some
+    | Regex, "InfiniteMatchTimeout" when com.Options.JsTemporal ->
+        Helper.LibCall(com, "TimeSpanTemporal", "fromMilliseconds", returnTyp, [ makeFloatConst -1. ])
+        |> Some
+    | Regex, "InfiniteMatchTimeout" -> TypeCast(makeFloatConst -1., returnTyp) |> Some
     | Builtin BclTimeSpan, ("MaxValue" | "MinValue") when com.Options.JsTemporal ->
         Helper.LibCall(com, "TimeSpanTemporal", Naming.lowerFirst fieldName, returnTyp, [])
         |> Some
@@ -6760,6 +7241,15 @@ let tryField com returnTyp ownerTyp fieldName =
         |> Some
     | Builtin BclDateTimeOffset, ("MaxValue" | "MinValue") ->
         Helper.LibCall(com, dateTimeOffsetModule com, Naming.lowerFirst fieldName, returnTyp, [])
+        |> Some
+    | Builtin BclDateTime, "UnixEpoch" ->
+        let args = [ makeTypeConst None Int64.Number 621355968000000000L; makeIntConst 1 ]
+
+        Helper.LibCall(com, dateTimeModule com, "fromTicks", returnTyp, args) |> Some
+    | Builtin BclDateTimeOffset, "UnixEpoch" ->
+        let args = [ makeTypeConst None Int64.Number 0L ]
+
+        Helper.LibCall(com, dateTimeOffsetModule com, "fromUnixTimeMilliseconds", returnTyp, args)
         |> Some
     | DeclaredType(ent, genArgs), fieldName ->
         match ent.FullName with
@@ -6847,6 +7337,7 @@ let private replacedModules =
             Types.valueCollection, collections
             Types.keyCollection, collections
             Types.ireadonlycollection, collections
+            Types.ireadonlylist, collections
             Types.icollectionGeneric, collections
             Types.icollection, collections
             "System.Collections.Generic.CollectionExtensions", collectionExtensions
@@ -6910,6 +7401,7 @@ let private replacedModules =
             Types.random, random
             "System.Threading.CancellationToken", cancels
             "System.Threading.CancellationTokenSource", cancels
+            "System.Threading.CancellationTokenRegistration", cancels
             "System.Threading.Monitor", monitor
             "System.Activator", activator
             "System.Text.Encoding", encoding
@@ -6934,6 +7426,7 @@ let private replacedModules =
             Types.task, tasks
             "System.Threading.Tasks.ValueTask", valueTasks
             Types.taskGeneric, tasks
+            "System.Threading.Tasks.TaskCompletionSource", tasks
             "System.Threading.Tasks.TaskCompletionSource`1", tasks
             "System.Runtime.CompilerServices.TaskAwaiter`1", tasks
             "Microsoft.FSharp.Control.TaskBuilder", taskBuilder

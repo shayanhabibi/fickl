@@ -423,6 +423,27 @@ let tests =
         xs |> Seq.minBy (fun x -> -x)
         |> equal 2.
 
+    testCase "Seq.minBy and Seq.maxBy keep the first of tied elements" <| fun () ->
+        let xs = Seq.ofList [ "a", 1; "b", 0; "c", 0; "d", 1 ]
+        xs |> Seq.minBy snd |> equal ("b", 0)
+        xs |> Seq.maxBy snd |> equal ("a", 1)
+        xs |> Seq.minBy (fun _ -> 0) |> equal ("a", 1)
+
+    testCase "Seq.minBy and Seq.maxBy call the projection once per element" <| fun () ->
+        let mutable calls = 0
+        let f x = calls <- calls + 1; x
+        seq { 5; 3; 8; 1; 9 } |> Seq.minBy f |> equal 1
+        seq { 5; 3; 8; 1; 9 } |> Seq.maxBy f |> equal 9
+        calls |> equal 10
+
+    testCase "Seq.min and Seq.max keep the first of equal elements" <| fun () ->
+        Seq.min (seq { 1.0m; 1.00m }) |> string |> equal "1.0"
+        Seq.max (seq { 1.00m; 1.0m }) |> string |> equal "1.00"
+        // Computed, since the standalone compiler writes a -0. literal as 0
+        let negZero = 1. / System.Double.NegativeInfinity
+        1. / Seq.min (seq { negZero; 0. }) |> equal System.Double.NegativeInfinity
+        1. / Seq.max (seq { 0.; negZero }) |> equal System.Double.PositiveInfinity
+
     testCase "Seq.max with non numeric types works" <| fun () ->
         let p1 = {x=1; y=1}
         let p2 = {x=2; y=2}
@@ -594,27 +615,73 @@ let tests =
         raisedExceptionType (fun () -> [0. .. 0. .. 1.]) |> equal "ArgumentException"
         raisedExceptionType (fun () -> seq {0M .. 0M .. 1M} |> Seq.toList) |> equal "ArgumentException"
 
-    testCase "Float ranges do not accumulate the rounding error of the step" <| fun () ->
-        let xs = [ 0.5..0.05..1.5 ]
-        xs.Length |> equal 21
-        xs[2] |> equal 0.6
-        xs[19] |> equal 1.4500000000000002
-        List.last xs |> equal 1.5
+    testCase "Float ranges with a step have the same elements as .NET" <| fun () -> // See #2946
+        let expected =
+            [ 0.5; 0.55; 0.6; 0.65; 0.7; 0.75; 0.8; 0.8500000000000001; 0.9; 0.95; 1.0
+              1.05; 1.1; 1.15; 1.2000000000000002; 1.25; 1.3; 1.35; 1.4; 1.4500000000000002; 1.5 ]
+        [ 0.5 .. 0.05 .. 1.5 ] |> equal expected
         [ 0.0..0.1..1.0 ] |> List.length |> equal 11
         [| 1.0 .. -0.1 .. 0.0 |] |> Array.last |> equal 0.0
+        [ 1.0 .. -0.1 .. 0.0 ]
+        |> equal [ 1.0; 0.9; 0.8; 0.7; 0.6; 0.5; 0.3999999999999999; 0.29999999999999993; 0.19999999999999996; 0.09999999999999998; 0.0 ]
+
+    testCase "Float ranges handle steps that do not divide the interval" <| fun () ->
+        [ 0.0 .. 0.3 .. 1.0 ] |> equal [ 0.0; 0.3; 0.6; 0.8999999999999999 ]
         [ 1.0..1.0..0.5 ] |> equal []
         [ 1.0..0.5..1.0 ] |> equal [ 1.0 ]
-        [ 0.0..0.3..1.0 ] |> equal [ 0.0; 0.3; 0.6; 0.8999999999999999 ]
         [ 1.0..0.1..1.3 ] |> equal [ 1.0; 1.1; 1.2000000000000002 ]
         [ 1.0..0.1..1.31 ] |> equal [ 1.0; 1.1; 1.2000000000000002; 1.3000000000000003 ]
         [ 1.0..0.1..2.0 ] |> List.item 2 |> equal 1.2
-        raisedExceptionType (fun () -> [ 0.0..1.0..nan ]) |> equal "ArgumentException"
+        seq { 0.0 .. 0.1 .. 1e10 } |> Seq.item 10 |> equal 0.9999999999999999
+        seq { 1e16 .. 1.0 .. 1e16 + 10.0 } |> Seq.length |> equal 11
+
+    testCase "Float ranges handle NaN and infinity like .NET" <| fun () ->
+        raisedExceptionType (fun () -> [ nan .. 1.0 .. 2.0 ]) |> equal "ArgumentException"
+        raisedExceptionType (fun () -> [ 0.0 .. nan .. 2.0 ]) |> equal "ArgumentException"
+        raisedExceptionType (fun () -> [ 0.0 .. 1.0 .. nan ]) |> equal "ArgumentException"
+        [ 0.0 .. infinity .. infinity ] |> equal [ 0.0; infinity ]
+        [ -infinity .. 1.0 .. 0.0 ] |> equal [ -infinity ]
+        [ infinity .. 1.0 .. infinity ] |> equal [ infinity ]
+
+    testCase "Float ranges check their arguments when enumerated" <| fun () ->
+        let zeroStep = seq { 1.0 .. 0.0 .. 2.0 }
+        let zeroStep32 = seq { 1.0f .. 0.0f .. 2.0f }
+        raisedExceptionType (fun () -> Seq.toList zeroStep) |> equal "ArgumentException"
+        raisedExceptionType (fun () -> Seq.toList zeroStep32) |> equal "ArgumentException"
+        raisedExceptionType (fun () -> seq { 1 .. 0 .. 2 }) |> equal "ArgumentException"
+
+    testCase "Float32 ranges with a step have the same elements as .NET" <| fun () ->
+        [ 0.5f .. 0.05f .. 1.5f ]
+        |> equal
+            [ 0.5f; 0.55f; 0.6f; 0.65f; 0.7f; 0.75f; 0.8f; 0.85f; 0.9f; 0.95000005f; 1.0f
+              1.05f; 1.1f; 1.1500001f; 1.2f; 1.25f; 1.3f; 1.35f; 1.4000001f; 1.45f; 1.5f ]
+
+    testCase "Integer ranges stop at the bounds of their type" <| fun () ->
         seq { 5 .. -2 .. 0 } |> Seq.toList |> equal [ 5; 3; 1 ]
+        seq { System.Int64.MaxValue - 2L .. System.Int64.MaxValue } |> Seq.truncate 10 |> Seq.toList
+        |> equal [ 9223372036854775805L; 9223372036854775806L; 9223372036854775807L ]
+        seq { System.Int64.MinValue + 2L .. -1L .. System.Int64.MinValue } |> Seq.truncate 10 |> Seq.toList
+        |> equal [ -9223372036854775806L; -9223372036854775807L; -9223372036854775808L ]
+        seq { 0UL .. 6000000000000000000UL .. System.UInt64.MaxValue } |> Seq.truncate 10 |> Seq.toList
+        |> equal [ 0UL; 6000000000000000000UL; 12000000000000000000UL; 18000000000000000000UL ]
+
+    testCase "for loops over integer ranges stop at the bounds of their type" <| fun () ->
+        let count64 (start: int64) (stop: int64) =
+            let mutable count = 0
+            for _ in start .. stop do
+                count <- count + 1
+                if count > 10 then failwith "The range did not stop"
+            count
+        count64 (System.Int64.MaxValue - 2L) System.Int64.MaxValue |> equal 3
 
     testCase "Seq.reduce works" <| fun () ->
         let xs = [1.; 2.]
         xs |> Seq.reduce (+)
         |> equal 3.
+
+    testCase "Seq.reduceBack applies the reduction from the last element" <| fun () ->
+        Seq.reduceBack (-) [1; 2; 4] |> equal 3
+        Seq.reduceBack (+) ["a"; "b"; "c"] |> equal "abc"
 
     testCase "Seq.scan works" <| fun () ->
         let xs = [1.; 2.; 3.; 4.]
@@ -796,6 +863,20 @@ let tests =
         Seq.compareWith (-) xs xs |> equal 0
         Seq.compareWith (-) xs ys |> equal -1
         Seq.compareWith (-) xs zs |> equal 1
+
+    testCase "Seq.groupBy keeps each NaN key in its own group" <| fun () ->
+        let grouped = Seq.groupBy id [ System.Double.NaN; System.Double.NaN; 1.0; 1.0 ]
+
+        grouped
+        |> Seq.map (fun (k, v) -> System.Double.IsNaN k, Seq.length v)
+        |> Seq.toList
+        |> equal [ true, 1; true, 1; false, 2 ]
+
+    testCase "Seq.countBy counts each NaN key separately" <| fun () ->
+        Seq.countBy id [ System.Double.NaN; System.Double.NaN; 1.0; 1.0 ]
+        |> Seq.map (fun (k, n) -> System.Double.IsNaN k, n)
+        |> Seq.toList
+        |> equal [ true, 1; true, 1; false, 2 ]
 
     testCase "Seq.countBy works" <| fun () ->
         let xs = [1; 2; 3; 4]

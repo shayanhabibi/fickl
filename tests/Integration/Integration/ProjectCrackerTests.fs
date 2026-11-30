@@ -210,8 +210,8 @@ module private ExcludedBuilds =
         """<Project DefaultTargets="Build">
   <Target Name="Build">
     <WriteLinesToFile File="$(MSBuildProjectDirectory)/span.txt" Lines="$([System.DateTime]::UtcNow.Ticks)" Overwrite="true" />
-    <Exec Command="ping -n 6 127.0.0.1 &gt; nul" Condition="'$(OS)' == 'Windows_NT'" />
-    <Exec Command="sleep 5" Condition="'$(OS)' != 'Windows_NT'" />
+    <Exec Command="ping -n 6 127.0.0.1 &gt; nul" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <Exec Command="sleep 5" Condition="!$([MSBuild]::IsOSPlatform('Windows'))" />
     <WriteLinesToFile File="$(MSBuildProjectDirectory)/span.txt" Lines="$([System.DateTime]::UtcNow.Ticks)" />
   </Target>
 </Project>

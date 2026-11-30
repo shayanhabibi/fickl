@@ -62,7 +62,10 @@ export class CancellationToken implements IDisposable, Disposable {
   public register(f: (state?: any) => void, state?: any) {
     const $ = this;
     const id = this.addListener(state == null ? f : () => f(state));
-    return createDisposable(() => { $.removeListener(id); });
+    return {
+      ...createDisposable(() => { $.removeListener(id); }),
+      Unregister() { return $.removeListener(id); },
+    };
   }
   public Dispose() {
     // Implement IDisposable for compatibility but do nothing
@@ -76,7 +79,7 @@ export class CancellationToken implements IDisposable, Disposable {
 
 export class OperationCanceledException extends Exception {
   constructor(msg?: string, innerException?: Exception) {
-    super(msg ?? "The operation was canceled", innerException);
+    super(msg ?? "The operation was canceled.", innerException);
     // Object.setPrototypeOf(this, OperationCanceledException.prototype);
   }
   // fickl: JS code tells an abort apart by its name, so a cancellation reads as one
@@ -86,7 +89,13 @@ export class OperationCanceledException extends Exception {
   // fickl: an Error named AbortError, such as the DOMException an aborted fetch rejects with, is a cancellation
   static override [Symbol.hasInstance](value: unknown): boolean {
     return Function.prototype[Symbol.hasInstance].call(this, value)
-      || (value instanceof Error && value.name === "AbortError");
+      || (this === OperationCanceledException && value instanceof Error && value.name === "AbortError");
+  }
+}
+
+export class TaskCanceledException extends OperationCanceledException {
+  constructor(msg?: string, innerException?: Exception) {
+    super(msg ?? "A task was canceled.", innerException);
   }
 }
 
@@ -255,6 +264,11 @@ export class AsyncBuilder {
         cancelToken: ctx.cancelToken,
         trampoline: ctx.trampoline,
         onError: (ex: any) => {
+          // Like .NET, a cancelled workflow does not run the handler
+          if (ctx.cancelToken.isCancelled) {
+            ctx.onCancel(new OperationCanceledException());
+            return;
+          }
           // See protectedBind: only guard the handler evaluation itself.
           let handled: Async<T>;
           try {

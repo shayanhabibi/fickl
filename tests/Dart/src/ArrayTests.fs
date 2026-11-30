@@ -671,6 +671,16 @@ let tests () =
         let xs = [|"a"; "a"; "a"; "a"|]
         Array.length xs |> equal 4
 
+    testCase "Array.groupBy keeps each NaN key in its own group" <| fun () ->
+        Array.groupBy id [| System.Double.NaN; System.Double.NaN; 1.0; 1.0 |]
+        |> Array.map (fun (k, v) -> System.Double.IsNaN k, Array.length v)
+        |> equal [| true, 1; true, 1; false, 2 |]
+
+    testCase "Array.countBy counts each NaN key separately" <| fun () ->
+        Array.countBy id [| System.Double.NaN; System.Double.NaN; 1.0; 1.0 |]
+        |> Array.map (fun (k, n) -> System.Double.IsNaN k, n)
+        |> equal [| true, 1; true, 1; false, 2 |]
+
     testCase "Array.countBy works" <| fun () ->
         let xs = [|1; 2; 3; 4|]
         xs |> Array.countBy (fun x -> x % 2)
@@ -742,6 +752,19 @@ let tests () =
         let xs = [|1.; 2.|]
         xs |> Array.minBy (fun x -> -x)
         |> equal 2.
+
+    testCase "Array.minBy and Array.maxBy keep the first of tied elements" <| fun () ->
+        let xs = [| "a", 1; "b", 0; "c", 0; "d", 1 |]
+        xs |> Array.minBy snd |> equal ("b", 0)
+        xs |> Array.maxBy snd |> equal ("a", 1)
+        xs |> Array.minBy (fun _ -> 0) |> equal ("a", 1)
+
+    testCase "Array.minBy and Array.maxBy call the projection once per element" <| fun () ->
+        let mutable calls = 0
+        let f x = calls <- calls + 1; x
+        [| 5; 3; 8; 1; 9 |] |> Array.minBy f |> equal 1
+        [| 5; 3; 8; 1; 9 |] |> Array.maxBy f |> equal 9
+        calls |> equal 10
 
     testCase "Array.ofList works" <| fun () ->
         let xs = [1.; 2.]

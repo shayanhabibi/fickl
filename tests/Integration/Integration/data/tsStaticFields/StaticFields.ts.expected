@@ -12,7 +12,7 @@ export class Counter {
     constructor() {
     }
     static count: int32 = 42;
-    static readonly doubled: int32 = ((Counter.count * 2) + seed) | 0;
+    static readonly doubled: int32 = (Math.imul(Counter.count, 2) + seed) | 0;
     static readonly instance: Counter = new Counter();
     static "Auto@": int32 = 5;
 }
@@ -176,7 +176,7 @@ export function CallsOwnMember_$ctor(): CallsOwnMember {
 })();
 
 export function CallsOwnMember_Twice_Z524259A4(x: int32): int32 {
-    return (x * 2) | 0;
+    return Math.imul(x, 2);
 }
 
 export function CallsOwnMember_get_B(): int32 {

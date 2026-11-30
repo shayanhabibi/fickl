@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <FcsDir Condition="'$(FcsDir)' == ''">$(MSBuildThisFileDirectory)../../../lib/fcs</FcsDir>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.fs" />
+    <Reference Include="FSharp.Core" HintPath="$(FcsDir)/FSharp.Core.dll" />
+    <Reference Include="FSharp.Compiler.Service" HintPath="$(FcsDir)/FSharp.Compiler.Service.dll" />
+  </ItemGroup>
+</Project>

@@ -105,7 +105,7 @@ let g = DateTime.Now, DateTime.UtcNow, DateTime.Today, DateTime.SpecifyKind(d, D
 let h = d.Year, d.Month, d.Day, d.Hour, d.Minute, d.Second, d.Millisecond, d.DayOfYear, d.Ticks, d.Kind
 let j = d.Date, d.TimeOfDay, DateTime.IsLeapYear 2020, DateTime.MinValue, DateTime.MaxValue, DateTime(0L), DateTime()
 let k = d.AddYears(1), d.AddMonths(1), d.AddHours(1.0), d.AddMinutes(1.0), d.AddSeconds(1.0), d.AddMilliseconds(1.0)
-let l = d.AddTicks(1L), d.Add(ts), d + ts, d - ts, d - b, d < b, d = b, d.GetHashCode(), compare d b
+let l = d.AddTicks(10000L), d.Add(ts), d + ts, d - ts, d - b, d < b, d = b, d.GetHashCode(), compare d b
 let m = d.ToString(), d.ToString("O"), d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
 let n = DateTime(2020, 1, 1, 1, 2, 3), DateTime(2020, 1, 1, 1, 2, 3, DateTimeKind.Utc), DateTime(2020, 1, 1, 1, 2, 3, 4)
 let o = DateTime(dOnly, tOnly), dto.DateTime, dto.UtcDateTime, dto.LocalDateTime
@@ -119,7 +119,7 @@ let e = dto.Year, dto.Month, dto.Day, dto.Hour, dto.Minute, dto.Second, dto.Mill
 let f = dto.Ticks, dto.UtcTicks, dto.Offset, dto.Date, dto.TimeOfDay, dto.DateTime, dto.UtcDateTime, dto.LocalDateTime
 let g = DateTimeOffset.Now, DateTimeOffset.UtcNow, DateTimeOffset.MinValue, DateTimeOffset.MaxValue, DateTimeOffset()
 let h = dto.AddYears(1), dto.AddMonths(1), dto.AddHours(1.0), dto.AddMinutes(1.0), dto.AddSeconds(1.0)
-let j = dto.AddMilliseconds(1.0), dto.AddTicks(1L), dto.Add(ts), dto.Subtract(ts), dto.Subtract(dto), dto + ts, dto - ts
+let j = dto.AddMilliseconds(1.0), dto.AddTicks(10000L), dto.Add(ts), dto.Subtract(ts), dto.Subtract(dto), dto + ts, dto - ts
 let k = dto - dto, dto < dto, dto = dto, dto.Equals(dto), dto.EqualsExact(dto), dto.CompareTo(dto), dto.GetHashCode()
 let l = DateTimeOffset.Compare(dto, dto), compare dto dto, dto.ToString(), dto.ToString("O")
 let m = dto.ToUnixTimeSeconds(), dto.ToUnixTimeMilliseconds()
@@ -153,7 +153,7 @@ let j = tOnly.Equals(tOnly), tOnly.Equals(box tOnly), tOnly.CompareTo(tOnly), tO
 let a = ts.Days, ts.Hours, ts.Minutes, ts.Seconds, ts.Milliseconds, ts.Ticks
 let b = ts.TotalDays, ts.TotalHours, ts.TotalMinutes, ts.TotalSeconds, ts.TotalMilliseconds
 let c = TimeSpan.FromDays 1.0, TimeSpan.FromHours 1.0, TimeSpan.FromMinutes 1.0, TimeSpan.FromSeconds 1.0
-let e = TimeSpan.FromMilliseconds 1.0, TimeSpan.FromTicks 1L, TimeSpan(1L), TimeSpan(1, 2, 3, 4), TimeSpan(1, 2, 3, 4, 5)
+let e = TimeSpan.FromMilliseconds 1.0, TimeSpan.FromTicks 10000L, TimeSpan(10000L), TimeSpan(1, 2, 3, 4), TimeSpan(1, 2, 3, 4, 5)
 let f = TimeSpan.Zero, ts.Negate(), ts.Add ts, ts.Subtract ts, ts.Multiply 2.0, ts.Divide 2.0, ts.Divide ts, ts.Duration()
 let g = ts + ts, ts - ts, ts * 2.0, 2.0 * ts, ts / 2.0, ts / ts, -ts, ts < ts, ts = ts
 let h = TimeSpan.Compare(ts, ts), ts.CompareTo ts, ts.GetHashCode(), compare ts ts

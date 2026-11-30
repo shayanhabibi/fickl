@@ -17,12 +17,12 @@ export interface Options {
 }
 
 export function resize(options: Options): Options {
-    return ({ ...options, size: (options.size + 1) });
+    return ({ ...options, size: ((options.size + 1) | 0) });
 }
 
 export function update(make: (() => Options)): Options {
     return ({ ...make(), name: "updated", ["data-id"]: "id", onChange: ((previous: int32, next: int32): void => {
-        previous + next;
+        (previous + next) | 0;
     }), limit: undefined });
 }
 
@@ -33,7 +33,7 @@ export function resizeAll(all: FSharpList<Options>): FSharpList<Options> {
 export function conditional(options: Options, grow: boolean): Options {
     return jsSpread(options, (o: Options): void => {
         if (grow) {
-            o.size = ((options.size * 2) | 0);
+            o.size = Math.imul(options.size, 2);
         }
     });
 }

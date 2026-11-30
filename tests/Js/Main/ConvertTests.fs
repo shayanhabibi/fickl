@@ -248,75 +248,284 @@ let tests =
         tryParse bigint.TryParse 0I "0x10" |> equal (false, 0I)
         tryParse bigint.TryParse 0I " 12 " |> equal (true, 12I)
 
-    testCase "BigInteger.TryParse works with NumberStyles and a provider" <| fun () -> // See #262
-        let tryParse (s: string) (style: NumberStyles) =
-            let mutable n = 77I
-            let ok = bigint.TryParse(s, style, CultureInfo.InvariantCulture, &n)
-            ok, n
-        tryParse "1234567890123456" NumberStyles.Any |> equal (true, 1234567890123456I)
-        tryParse " -12 " NumberStyles.Any |> equal (true, -12I)
-        tryParse " +12\u0000" NumberStyles.Integer |> equal (true, 12I)
-        tryParse "1F" NumberStyles.HexNumber |> equal (true, 31I)
-        tryParse "1F" NumberStyles.Integer |> equal (false, 0I)
-        tryParse "abc" NumberStyles.Any |> equal (false, 0I)
-        tryParse "FG" NumberStyles.HexNumber |> equal (false, 0I)
-        tryParse null NumberStyles.HexNumber |> equal (false, 0I)
-        let mutable n = 77I
-        bigint.TryParse("12", CultureInfo.InvariantCulture, &n) |> equal true
-        n |> equal 12I
-        bigint.TryParse("x", &n) |> equal false
-        n |> equal 0I
+    testCase "BigInteger.Parse with HexNumber reads two's complement" <| fun () ->
+        bigint.Parse("1f", NumberStyles.HexNumber) |> equal 31I
+        bigint.Parse("FF", NumberStyles.HexNumber) |> equal -1I
+        bigint.Parse("0FF", NumberStyles.HexNumber) |> equal 255I
+        bigint.Parse("7F", NumberStyles.HexNumber) |> equal 127I
+        bigint.Parse("8", NumberStyles.HexNumber) |> equal -8I
+        bigint.Parse("08", NumberStyles.HexNumber) |> equal 8I
+        bigint.Parse(" F0\n", NumberStyles.HexNumber) |> equal -16I
+        bigint.Parse("8000000000000000", NumberStyles.HexNumber) |> equal -9223372036854775808I
+        bigint.Parse("0123456789ABCDEF0123456789ABCDEF", NumberStyles.HexNumber) |> equal 1512366075204170929049582354406559215I
+        bigint.Parse("1F", NumberStyles.HexNumber) |> equal 31I
+        bigint.Parse("F", NumberStyles.HexNumber) |> equal -1I
+        bigint.Parse("0F", NumberStyles.HexNumber) |> equal 15I
+        bigint.Parse("f", NumberStyles.HexNumber) |> equal -1I
+        bigint.Parse("80", NumberStyles.HexNumber) |> equal -128I
+        bigint.Parse("00FF", NumberStyles.HexNumber) |> equal 255I
+        bigint.Parse("0", NumberStyles.HexNumber) |> equal 0I
+        bigint.Parse(" 1F ", NumberStyles.HexNumber) |> equal 31I
+        bigint.Parse("\t1F\n", NumberStyles.HexNumber) |> equal 31I
+        bigint.Parse("1F\u0000", NumberStyles.HexNumber) |> equal 31I
+        bigint.Parse("1e3", NumberStyles.HexNumber) |> equal 483I
+        bigint.Parse("FFFFFFFFFFFFFFFFFFFF", NumberStyles.HexNumber) |> equal -1I
+        bigint.Parse("0FFFFFFFFFFFFFFFFFFFF", NumberStyles.HexNumber) |> equal 1208925819614629174706175I
+        bigint.Parse("FF", NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) |> equal -1I
+        bigint.Parse("1F", NumberStyles.AllowHexSpecifier) |> equal 31I
+        for s in [ ""; " "; "G"; "1G"; "-1"; "+1"; "0x1F"; "(1)"; "1 2"; "1.0"; "1,0"; " 1F"; "1F-" ] do
+            raisedExceptionType (fun () -> bigint.Parse(s, NumberStyles.HexNumber)) |> equal "FormatException"
+        raisedExceptionType (fun () -> bigint.Parse(" 1F", NumberStyles.AllowHexSpecifier)) |> equal "FormatException"
+        raisedExceptionType (fun () -> bigint.Parse("1F ", NumberStyles.AllowHexSpecifier)) |> equal "FormatException"
+        raisedExceptionType (fun () -> bigint.Parse(null, NumberStyles.HexNumber)) |> equal "ArgumentNullException"
+        raisedExceptionType (fun () -> bigint.Parse("1F", NumberStyles.HexNumber ||| NumberStyles.AllowLeadingSign)) |> equal "ArgumentException"
 
-    testCase "BigInteger.Parse honours white space and sign styles" <| fun () ->
-        let parse (s: string) (style: NumberStyles) = bigint.Parse(s, style, CultureInfo.InvariantCulture)
+    testCase "BigInteger.Parse follows the decimal NumberStyles" <| fun () ->
+        bigint.Parse("\t+12\n", NumberStyles.Any, CultureInfo.InvariantCulture) |> equal 12I
+        bigint.Parse("-12", NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture) |> equal -12I
+        bigint.Parse(" 12", NumberStyles.AllowLeadingWhite, CultureInfo.InvariantCulture) |> equal 12I
+        bigint.Parse("12 ", NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture) |> equal 12I
+        bigint.Parse("12", NumberStyles.None) |> equal 12I
+        bigint.Parse("12\u0000", NumberStyles.None) |> equal 12I
+        for s in [ " 12"; "12 "; "-12"; "+12"; "(12)"; "1,000"; "1.0"; "1e3"; "1F"; "" ] do
+            raisedExceptionType (fun () -> bigint.Parse(s, NumberStyles.None)) |> equal "FormatException"
         bigint.Parse(" -12 ", NumberStyles.Integer) |> equal -12I
+        for s in [ "12-"; "(12)"; "1,000"; "1.0"; "1e3"; "1F" ] do
+            raisedExceptionType (fun () -> bigint.Parse(s, NumberStyles.Integer)) |> equal "FormatException"
+        bigint.Parse("1,000", NumberStyles.AllowThousands) |> equal 1000I
+        bigint.Parse("12-", NumberStyles.AllowTrailingSign) |> equal -12I
+        bigint.Parse("(12)", NumberStyles.AllowParentheses) |> equal -12I
+        bigint.Parse("1.00", NumberStyles.AllowDecimalPoint) |> equal 1I
+        bigint.Parse("1e3", NumberStyles.AllowExponent) |> equal 1000I
+        bigint.Parse("1,000.00", NumberStyles.Number) |> equal 1000I
+        raisedExceptionType (fun () -> bigint.Parse("1.5", NumberStyles.Number)) |> equal "FormatException"
+        raisedExceptionType (fun () -> bigint.Parse("1e3", NumberStyles.Number)) |> equal "FormatException"
+        bigint.Parse("1.5e1", NumberStyles.Float) |> equal 15I
+        raisedExceptionType (fun () -> bigint.Parse("1,000", NumberStyles.Float)) |> equal "FormatException"
+
         bigint.Parse("12", CultureInfo.InvariantCulture) |> equal 12I
-        parse "\t+12\n" NumberStyles.Any |> equal 12I
-        parse "12" NumberStyles.None |> equal 12I
-        parse "-12" NumberStyles.AllowLeadingSign |> equal -12I
-        parse " 12" NumberStyles.AllowLeadingWhite |> equal 12I
-        parse "12 " NumberStyles.AllowTrailingWhite |> equal 12I
         for s, style in
-            [ " 12", NumberStyles.None
-              "12 ", NumberStyles.None
-              "-12", NumberStyles.None
-              " 12", NumberStyles.AllowLeadingSign
+            [ " 12", NumberStyles.AllowLeadingSign
               "12 ", NumberStyles.AllowLeadingWhite
               "-12", NumberStyles.AllowLeadingWhite
               " 12", NumberStyles.AllowTrailingWhite
               "- 12", NumberStyles.Any
               "0x10", NumberStyles.Any
               "", NumberStyles.Any ] do
-            raisedExceptionType (fun () -> parse s style) |> equal "FormatException"
+            raisedExceptionType (fun () -> bigint.Parse(s, style, CultureInfo.InvariantCulture)) |> equal "FormatException"
 
-    testCase "BigInteger.Parse reads hexadecimal digits as two's complement" <| fun () ->
-        let parse (s: string) = bigint.Parse(s, NumberStyles.HexNumber)
-        parse "1F" |> equal 31I
-        parse "1f" |> equal 31I
-        parse "FF" |> equal -1I
-        parse "0FF" |> equal 255I
-        parse "80" |> equal -128I
-        parse "7F" |> equal 127I
-        parse "8" |> equal -8I
-        parse "08" |> equal 8I
-        parse "0" |> equal 0I
-        parse " F0\n" |> equal -16I
-        parse "8000000000000000" |> equal -9223372036854775808I
-        parse "0123456789ABCDEF0123456789ABCDEF" |> equal 1512366075204170929049582354406559215I
-        bigint.Parse("FF", NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture) |> equal -1I
-        bigint.Parse("7F", NumberStyles.AllowHexSpecifier) |> equal 127I
-        for s in [ "-FF"; "+FF"; "0xFF"; "FG"; ""; " " ] do
+    testCase "BigInteger.Parse with NumberStyles.Any" <| fun () ->
+        let parse (s: string) = bigint.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        parse " 12 " |> equal 12I
+        parse "-12" |> equal -12I
+        parse "+12" |> equal 12I
+        parse "12-" |> equal -12I
+        parse "12 -" |> equal -12I
+        parse "(12)" |> equal -12I
+        parse " (12) " |> equal -12I
+        parse "(12 )" |> equal -12I
+        parse "1,000" |> equal 1000I
+        parse "1,0,0" |> equal 100I
+        parse "1,000.00" |> equal 1000I
+        parse "1.0" |> equal 1I
+        parse "1." |> equal 1I
+        parse ".0" |> equal 0I
+        parse "1e3" |> equal 1000I
+        parse "1E+3" |> equal 1000I
+        parse "1.5e1" |> equal 15I
+        parse "10e-1" |> equal 1I
+        parse "-1.0" |> equal -1I
+        parse "0e99999999999" |> equal 0I
+        parse "1e30" |> equal 1000000000000000000000000000000I
+        parse "123456789012345678901234567890" |> equal 123456789012345678901234567890I
+        for s in [ ""; " "; "-"; "1F"; "0x1F"; "1.5"; ".5"; "1e-3"; "15e-1"; "1.25e1"; "(-12)"; "-(12)"; "(12-)"; "-12-"; "- 12"; "(12"; "12)"; "1 2"; ",1"; "12e"; "e3"; "1_000"; " 12" ] do
             raisedExceptionType (fun () -> parse s) |> equal "FormatException"
-        for s in [ " FF"; "FF " ] do
-            raisedExceptionType (fun () -> bigint.Parse(s, NumberStyles.AllowHexSpecifier)) |> equal "FormatException"
-        raisedExceptionType (fun () -> bigint.Parse(null, NumberStyles.HexNumber)) |> equal "ArgumentNullException"
+        raisedExceptionType (fun () -> parse "1e99999999999") |> equal "OverflowException"
 
-    testCase "BigInteger.Parse reads binary digits as two's complement" <| fun () ->
-        let parse (s: string) = bigint.Parse(s, NumberStyles.BinaryNumber)
-        parse "011" |> equal 3I
-        parse "11" |> equal -1I
-        parse " 101 " |> equal -3I
-        raisedExceptionType (fun () -> parse "12") |> equal "FormatException"
+    testCase "BigInteger.TryParse follows NumberStyles" <| fun () ->
+        let tryParseStyle (s: string) (style: NumberStyles) =
+            let res = ref 5I
+            let success = bigint.TryParse(s, style, CultureInfo.InvariantCulture, res)
+            success, res.Value
+        tryParseStyle "1234567890123456" NumberStyles.Any |> equal (true, 1234567890123456I)
+        tryParseStyle " -12 " NumberStyles.Any |> equal (true, -12I)
+        tryParseStyle " +12\u0000" NumberStyles.Integer |> equal (true, 12I)
+        tryParseStyle "1F" NumberStyles.Integer |> equal (false, 0I)
+        tryParseStyle "abc" NumberStyles.Any |> equal (false, 0I)
+        tryParseStyle "FG" NumberStyles.HexNumber |> equal (false, 0I)
+        tryParseStyle "1F" NumberStyles.HexNumber |> equal (true, 31I)
+        tryParseStyle "F" NumberStyles.HexNumber |> equal (true, -1I)
+        tryParseStyle " 0F " NumberStyles.HexNumber |> equal (true, 15I)
+        tryParseStyle "G" NumberStyles.HexNumber |> equal (false, 0I)
+        tryParseStyle "-1" NumberStyles.HexNumber |> equal (false, 0I)
+        tryParseStyle "1F" NumberStyles.Any |> equal (false, 0I)
+        tryParseStyle "(1,000.0)" NumberStyles.Any |> equal (true, -1000I)
+        tryParseStyle "1.5" NumberStyles.Any |> equal (false, 0I)
+        tryParseStyle "1e99999999999" NumberStyles.Any |> equal (false, 0I)
+        tryParseStyle " -12 " NumberStyles.Integer |> equal (true, -12I)
+        tryParseStyle "12-" NumberStyles.Integer |> equal (false, 0I)
+        tryParseStyle "12" NumberStyles.None |> equal (true, 12I)
+        tryParseStyle " 12" NumberStyles.None |> equal (false, 0I)
+        tryParseStyle null NumberStyles.HexNumber |> equal (false, 0I)
+        raisedExceptionType (fun () -> tryParseStyle "1F" (NumberStyles.AllowHexSpecifier ||| NumberStyles.AllowThousands)) |> equal "ArgumentException"
+
+        let mutable n = 77I
+        bigint.TryParse("12", CultureInfo.InvariantCulture, &n) |> equal true
+        n |> equal 12I
+        bigint.TryParse("x", &n) |> equal false
+        n |> equal 0I
+
+    testCase "BigInteger.Parse with BinaryNumber reads two's complement" <| fun () ->
+        bigint.Parse("011", NumberStyles.BinaryNumber) |> equal 3I
+        bigint.Parse("11", NumberStyles.BinaryNumber) |> equal -1I
+        bigint.Parse("101", NumberStyles.BinaryNumber) |> equal -3I
+        bigint.Parse("0101", NumberStyles.BinaryNumber) |> equal 5I
+        bigint.Parse("1", NumberStyles.BinaryNumber) |> equal -1I
+        bigint.Parse("0", NumberStyles.BinaryNumber) |> equal 0I
+        bigint.Parse("01", NumberStyles.BinaryNumber) |> equal 1I
+        bigint.Parse("10", NumberStyles.BinaryNumber) |> equal -2I
+        bigint.Parse("11111111", NumberStyles.BinaryNumber) |> equal -1I
+        bigint.Parse("011111111", NumberStyles.BinaryNumber) |> equal 255I
+        bigint.Parse("1000000000000000000000000000000000000000000000000000000000000000000000", NumberStyles.BinaryNumber) |> equal -590295810358705651712I
+        bigint.Parse("0111111111111111111111111111111111111111111111111111111111111111111111", NumberStyles.BinaryNumber) |> equal 590295810358705651711I
+        bigint.Parse(" 101 ", NumberStyles.BinaryNumber) |> equal -3I
+        bigint.Parse("\t0101\n", NumberStyles.BinaryNumber) |> equal 5I
+        bigint.Parse("0101\u0000", NumberStyles.BinaryNumber) |> equal 5I
+        bigint.Parse("0101\u0000 ", NumberStyles.BinaryNumber) |> equal 5I
+        bigint.Parse("101", NumberStyles.AllowBinarySpecifier) |> equal -3I
+        bigint.Parse(" 101", NumberStyles.AllowBinarySpecifier ||| NumberStyles.AllowLeadingWhite) |> equal -3I
+        bigint.Parse("101 ", NumberStyles.AllowBinarySpecifier ||| NumberStyles.AllowTrailingWhite) |> equal -3I
+        bigint.Parse("101", NumberStyles.AllowBinarySpecifier ||| NumberStyles.AllowLeadingSign) |> equal -3I
+        for s in [ ""; " "; "12"; "-1"; "+1"; "1-"; "(1)"; "0b101"; "1 0"; "1.0"; "1,0"; "1F"; "\u00000101"; "0101 \u0000"; "\u00a0101" ] do
+            raisedExceptionType (fun () -> bigint.Parse(s, NumberStyles.BinaryNumber)) |> equal "FormatException"
+        for s in [ " 101"; "101 "; " 101 " ] do
+            raisedExceptionType (fun () -> bigint.Parse(s, NumberStyles.AllowBinarySpecifier)) |> equal "FormatException"
+        raisedExceptionType (fun () -> bigint.Parse(" 101 ", NumberStyles.AllowBinarySpecifier ||| NumberStyles.AllowLeadingWhite)) |> equal "FormatException"
+        raisedExceptionType (fun () -> bigint.Parse(" 101 ", NumberStyles.AllowBinarySpecifier ||| NumberStyles.AllowTrailingWhite)) |> equal "FormatException"
+        for s in [ "-1"; "1.0"; "1,0"; "1e1"; "(1)" ] do
+            raisedExceptionType (fun () -> bigint.Parse(s, NumberStyles.AllowBinarySpecifier ||| NumberStyles.AllowLeadingSign ||| NumberStyles.AllowDecimalPoint ||| NumberStyles.AllowThousands ||| NumberStyles.AllowExponent ||| NumberStyles.AllowParentheses)) |> equal "FormatException"
+        raisedExceptionType (fun () -> bigint.Parse(null, NumberStyles.BinaryNumber)) |> equal "ArgumentNullException"
+        raisedExceptionType (fun () -> bigint.Parse("101", NumberStyles.AllowBinarySpecifier ||| NumberStyles.AllowHexSpecifier)) |> equal "ArgumentException"
+
+    testCase "BigInteger.TryParse with BinaryNumber reads two's complement" <| fun () ->
+        let tryParseStyle (s: string) (style: NumberStyles) =
+            let res = ref 5I
+            let success = bigint.TryParse(s, style, CultureInfo.InvariantCulture, res)
+            success, res.Value
+        tryParseStyle "11111111" NumberStyles.AllowBinarySpecifier |> equal (true, -1I)
+        tryParseStyle "0101" NumberStyles.BinaryNumber |> equal (true, 5I)
+        tryParseStyle " 101 " NumberStyles.BinaryNumber |> equal (true, -3I)
+        tryParseStyle " 101 " NumberStyles.AllowBinarySpecifier |> equal (false, 0I)
+        tryParseStyle "12" NumberStyles.BinaryNumber |> equal (false, 0I)
+        tryParseStyle null NumberStyles.BinaryNumber |> equal (false, 0I)
+        raisedExceptionType (fun () -> tryParseStyle "101" (NumberStyles.AllowBinarySpecifier ||| NumberStyles.AllowHexSpecifier)) |> equal "ArgumentException"
+
+    testCase "BigInteger.Parse checks for null before the NumberStyles, TryParse checks the NumberStyles first" <| fun () ->
+        let undefinedStyle = enum<NumberStyles> 2048
+        let invalidHexStyle = NumberStyles.AllowHexSpecifier ||| NumberStyles.AllowLeadingSign
+        let tryParseStyle (s: string) (style: NumberStyles) =
+            let res = ref 5I
+            bigint.TryParse(s, style, CultureInfo.InvariantCulture, res)
+        raisedExceptionType (fun () -> bigint.Parse(null, undefinedStyle)) |> equal "ArgumentNullException"
+        raisedExceptionType (fun () -> bigint.Parse(null, invalidHexStyle)) |> equal "ArgumentNullException"
+        raisedExceptionType (fun () -> bigint.Parse("1", undefinedStyle)) |> equal "ArgumentException"
+        raisedExceptionType (fun () -> bigint.Parse("1", invalidHexStyle)) |> equal "ArgumentException"
+        raisedExceptionType (fun () -> tryParseStyle null undefinedStyle) |> equal "ArgumentException"
+        raisedExceptionType (fun () -> tryParseStyle null invalidHexStyle) |> equal "ArgumentException"
+
+    testCase "BigInteger.Parse handles exponents too big for a BigInteger" <| fun () ->
+        let parse (s: string) = bigint.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        let tryParseStyle (s: string) =
+            let res = ref 5I
+            let success = bigint.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, res)
+            success, res.Value
+        for s in [ "1e1000000000"; "-1e1000000000"; "1.0e1000000000"; "0.0001e99999999999"; "1e1073741823" ] do
+            raisedExceptionType (fun () -> parse s) |> equal "OverflowException"
+            tryParseStyle s |> equal (false, 0I)
+        parse "1e100000" |> equal (bigint.Pow(10I, 100000))
+        parse "1.5e100000" |> equal (15I * bigint.Pow(10I, 99999))
+        parse "0e99999999999" |> equal 0I
+        tryParseStyle "1e100000" |> equal (true, bigint.Pow(10I, 100000))
+        tryParseStyle "0e99999999999" |> equal (true, 0I)
+        raisedExceptionType (fun () -> parse "1e-99999999999") |> equal "FormatException"
+        tryParseStyle "1e-99999999999" |> equal (false, 0I)
+
+    testCase "BigInteger.Parse reads long runs of zeros and white space quickly" <| fun () ->
+        let zeros = String.replicate 200000 "0"
+        let expected = bigint.Pow(10I, 200001) + 1I
+        let parse (s: string) = bigint.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        parse ("1" + zeros + "1") |> equal expected
+        parse ("1" + zeros + "1e5") |> equal (expected * 100000I)
+        parse ("(1," + zeros + ".0)") |> equal (-bigint.Pow(10I, 200000))
+        parse (zeros + "1") |> equal 1I
+        parse (String.replicate 200000 " " + "1") |> equal 1I
+        raisedExceptionType (fun () -> parse ("1." + zeros + "1")) |> equal "FormatException"
+        raisedExceptionType (fun () -> parse ("1" + String.replicate 200000 " " + "1")) |> equal "FormatException"
+        raisedExceptionType (fun () -> parse ("1" + String.replicate 200000 "\u0000" + "1")) |> equal "FormatException"
+        bigint.Parse("1" + zeros + "1", NumberStyles.HexNumber) |> equal (bigint.Pow(16I, 200001) + 1I)
+        bigint.Parse("1" + zeros + "1", NumberStyles.BinaryNumber) |> equal (1I - bigint.Pow(2I, 200001))
+        let res = ref 5I
+        bigint.TryParse("1" + zeros + "1", NumberStyles.Integer, CultureInfo.InvariantCulture, res) |> equal true
+        res.Value |> equal expected
+
+    testCase "BigInteger parsing evaluates the format provider in order" <| fun () ->
+        let log = ResizeArray()
+        let note name x =
+            log.Add name
+            x
+        let ok, v = bigint.TryParse(note "s" "42", note "style" NumberStyles.Integer, note "provider" CultureInfo.InvariantCulture)
+        (ok, v) |> equal (true, 42I)
+        bigint.Parse(note "s" "43", note "style" NumberStyles.Integer, note "provider" CultureInfo.InvariantCulture) |> equal 43I
+        bigint.Parse(note "s" "44", note "provider" CultureInfo.InvariantCulture) |> equal 44I
+        let ok, v = bigint.TryParse(note "s" "45", note "provider" CultureInfo.InvariantCulture)
+        (ok, v) |> equal (true, 45I)
+        List.ofSeq log |> equal [ "s"; "style"; "provider"; "s"; "style"; "provider"; "s"; "provider"; "s"; "provider" ]
+
+    testCase "BigInteger.TryParse without NumberStyles uses Integer" <| fun () ->
+        let res = ref 5I
+        bigint.TryParse("x", res) |> equal false
+        res.Value |> equal 0I
+        bigint.TryParse(" 12 ", res) |> equal true
+        res.Value |> equal 12I
+        bigint.TryParse("1F", CultureInfo.InvariantCulture, res) |> equal false
+        res.Value |> equal 0I
+        bigint.TryParse("-12", CultureInfo.InvariantCulture, res) |> equal true
+        res.Value |> equal -12I
+        bigint.Parse("-12", CultureInfo.InvariantCulture) |> equal -12I
+
+    testCase "Parsing with NumberStyles.Any reads the invariant currency symbol" <| fun () ->
+        let parseBigInt (s: string) = bigint.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        let parseFloat (s: string) = Double.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        let parseDecimal (s: string) = Decimal.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        for s in [ "\u00a412"; "12\u00a4"; "\u00a4 12"; "12 \u00a4" ] do
+            parseBigInt s |> equal 12I
+            parseFloat s |> equal 12.0
+            parseDecimal s |> equal 12M
+        for s in [ "-\u00a412"; "\u00a4 -12"; "-\u00a4 12"; "(\u00a412)"; "\u00a4(12)"; "12\u00a4-" ] do
+            parseBigInt s |> equal -12I
+            parseFloat s |> equal -12.0
+            parseDecimal s |> equal -12M
+        for s in [ "- \u00a412"; "\u00a4\u00a412"; "\u00a412\u00a4"; "$12"; "\u00a4" ] do
+            raisedExceptionType (fun () -> parseBigInt s) |> equal "FormatException"
+            raisedExceptionType (fun () -> parseFloat s) |> equal "FormatException"
+            raisedExceptionType (fun () -> parseDecimal s) |> equal "FormatException"
+        parseFloat "\u00a41,000.5" |> equal 1000.5
+        parseDecimal "\u00a41,000.5" |> equal 1000.5M
+        raisedExceptionType (fun () -> bigint.Parse("\u00a412", NumberStyles.Float)) |> equal "FormatException"
+        raisedExceptionType (fun () -> Double.Parse("\u00a412", NumberStyles.Float, CultureInfo.InvariantCulture)) |> equal "FormatException"
+        let res = ref 5I
+        bigint.TryParse("\u00a4 -12", NumberStyles.Currency, CultureInfo.InvariantCulture, res) |> equal true
+        res.Value |> equal -12I
+
+    testCase "Parentheses exclude a sign and allow trailing white space when parsing floats" <| fun () ->
+        let parseFloat (s: string) = Double.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        let parseDecimal (s: string) = Decimal.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        for s in [ "(12 )"; "12 -"; "12 - " ] do
+            parseFloat s |> equal -12.0
+            parseDecimal s |> equal -12M
+        for s in [ "(-12)"; "(+12)"; "(12-)"; "(12+)" ] do
+            raisedExceptionType (fun () -> parseFloat s) |> equal "FormatException"
+            raisedExceptionType (fun () -> parseDecimal s) |> equal "FormatException"
 
     testCase "Parsing numbers raises .NET's exception types" <| fun () ->
         raisedExceptionType (fun () -> Double.Parse("1e", CultureInfo.InvariantCulture)) |> equal "FormatException"
@@ -439,6 +648,39 @@ let tests =
         // Multi-byte UTF-8 input must fail to parse, not crash (see #4823)
         (fun () -> Int32.Parse("–", System.Globalization.NumberStyles.HexNumber)) |> throwsError ""
 
+    testCase "NumberStyles.HexNumber accepts only hex digits and white space" <| fun () ->
+        let hex = System.Globalization.NumberStyles.HexNumber
+        for s in [ "-1F"; "+1F"; "0x1F"; "0X1f"; "1_F" ] do
+            (fun () -> Int32.Parse(s, hex)) |> throwsError ""
+            (fun () -> Int64.Parse(s, hex)) |> throwsError ""
+            (fun () -> Byte.Parse(s, hex)) |> throwsError ""
+        Int32.TryParse("-1F", hex, CultureInfo.InvariantCulture) |> equal (false, 0)
+        Int32.TryParse("0x1F", hex, CultureInfo.InvariantCulture) |> equal (false, 0)
+        Int32.Parse(" 1F ", hex) |> equal 31
+        Int32.Parse("0b1", hex) |> equal 177
+        Int64.Parse("0b1", hex) |> equal 177L
+        Byte.Parse("0b1", hex) |> equal 177uy
+
+    testCase "NumberStyles.AllowHexSpecifier accepts only the white space the style allows" <| fun () ->
+        let hexOnly = System.Globalization.NumberStyles.AllowHexSpecifier
+        let hexLeading = hexOnly ||| System.Globalization.NumberStyles.AllowLeadingWhite
+        (fun () -> Int32.Parse(" 1F", hexOnly)) |> throwsError ""
+        (fun () -> Int32.Parse("1F ", hexLeading)) |> throwsError ""
+        Int32.Parse(" 1F", hexLeading) |> equal 31
+        Int32.Parse("\t1F\n", System.Globalization.NumberStyles.HexNumber) |> equal 31
+        (fun () -> Int32.Parse("\u00A01F", System.Globalization.NumberStyles.HexNumber)) |> throwsError ""
+        Int32.TryParse("1F\u3000", System.Globalization.NumberStyles.HexNumber, CultureInfo.InvariantCulture) |> equal (false, 0)
+
+    testCase "A plus sign before a radix specifier is rejected" <| fun () ->
+        for s in [ "+0x11"; "+0X11"; "+0o7"; "+0b1"; " +0x11 " ] do
+            (fun () -> int s) |> throwsError ""
+            (fun () -> int64 s) |> throwsError ""
+            (fun () -> byte s) |> throwsError ""
+        int "+11" |> equal 11
+        int64 "+11" |> equal 11L
+        Convert.ToInt32("+0x1F", 16) |> equal 31
+        Convert.ToInt64("+0x1F", 16) |> equal 31L
+
     testCase "System.Int64.Parse works" <| fun () ->
         Int64.Parse("5") |> equal 5L
         Int64.Parse("-5") |> equal -5L
@@ -532,6 +774,117 @@ let tests =
             (fun () -> UInt64.Parse s) |> throwsAnyError
             tryParse Int32.TryParse 0 s |> equal (false, 0)
             tryParse Int64.TryParse 0L s |> equal (false, 0L)
+
+    testCase "Integer Parse and Convert reject the formats only the F# conversions accept" <| fun () ->
+        for s in [ "0x1F"; "-0x1"; "0b101"; "1_000"; " 12" ] do
+            raisedExceptionType (fun () -> Int32.Parse s) |> equal "FormatException"
+            raisedExceptionType (fun () -> Int64.Parse s) |> equal "FormatException"
+            raisedExceptionType (fun () -> Convert.ToInt32 s) |> equal "FormatException"
+            raisedExceptionType (fun () -> Convert.ToInt64 s) |> equal "FormatException"
+            raisedExceptionType (fun () -> Convert.ToInt32(s, CultureInfo.InvariantCulture)) |> equal "FormatException"
+            tryParse Int32.TryParse 0 s |> equal (false, 0)
+        raisedExceptionType (fun () -> Byte.Parse "0xFF") |> equal "FormatException"
+        Int32.Parse " 12 " |> equal 12
+        Int64.Parse "+12" |> equal 12L
+        Convert.ToInt32 " 12 " |> equal 12
+        Convert.ToInt64 " 12 " |> equal 12L
+        int " 12" |> equal 12
+        uint8 "0xFF" |> equal 255uy
+
+    testCase "Convert to an integer returns zero for a null string" <| fun () ->
+        let s: string = null
+        Convert.ToSByte s |> equal 0y
+        Convert.ToByte s |> equal 0uy
+        Convert.ToInt16 s |> equal 0s
+        Convert.ToUInt16 s |> equal 0us
+        Convert.ToInt32 s |> equal 0
+        Convert.ToUInt32 s |> equal 0u
+        Convert.ToInt64 s |> equal 0L
+        Convert.ToUInt64 s |> equal 0UL
+        Convert.ToInt32(s, CultureInfo.InvariantCulture) |> equal 0
+        Convert.ToByte(s, CultureInfo.InvariantCulture) |> equal 0uy
+        Convert.ToInt64(s, CultureInfo.InvariantCulture) |> equal 0L
+        Convert.ToUInt64(s, CultureInfo.InvariantCulture) |> equal 0UL
+
+    testCase "Integer Parse honours NumberStyles" <| fun () ->
+        let parse (s: string) = Int32.Parse(s, NumberStyles.Any, CultureInfo.InvariantCulture)
+        parse "1,000" |> equal 1000
+        parse "1.0" |> equal 1
+        parse "(5)" |> equal -5
+        parse "1e3" |> equal 1000
+        parse "10e-1" |> equal 1
+        parse "-0.0" |> equal 0
+        parse "(2147483648)" |> equal -2147483648
+        raisedExceptionType (fun () -> parse "1.5") |> equal "OverflowException"
+        raisedExceptionType (fun () -> parse "1e10") |> equal "OverflowException"
+        raisedExceptionType (fun () -> parse "0x1F") |> equal "FormatException"
+        raisedExceptionType (fun () -> Int32.Parse("-12", NumberStyles.None)) |> equal "FormatException"
+        Int32.TryParse("1.5", NumberStyles.Any, CultureInfo.InvariantCulture) |> equal (false, 0)
+        Int64.Parse("1e10", NumberStyles.Any, CultureInfo.InvariantCulture) |> equal 10000000000L
+        Int64.Parse("(9223372036854775808)", NumberStyles.Any, CultureInfo.InvariantCulture) |> equal Int64.MinValue
+        UInt64.Parse("18446744073709551615", NumberStyles.Any, CultureInfo.InvariantCulture) |> equal UInt64.MaxValue
+        raisedExceptionType (fun () -> UInt64.Parse("-0.0", NumberStyles.Any, CultureInfo.InvariantCulture)) |> equal "OverflowException"
+        raisedExceptionType (fun () -> Byte.Parse("1,000", NumberStyles.Any, CultureInfo.InvariantCulture)) |> equal "OverflowException"
+        Int32.Parse("101", NumberStyles.BinaryNumber) |> equal 5
+        SByte.Parse("11111111", NumberStyles.BinaryNumber) |> equal -1y
+
+    testCase "Integer Parse accepts trailing NULs after hex and binary digits" <| fun () ->
+        Int32.Parse("FF\000", NumberStyles.HexNumber) |> equal 255
+        Int32.Parse("FF\000\000", NumberStyles.AllowHexSpecifier) |> equal 255
+        Int32.Parse("FF \000", NumberStyles.HexNumber) |> equal 255
+        Int32.Parse("101\000", NumberStyles.BinaryNumber) |> equal 5
+        Int32.TryParse("FF\000", NumberStyles.HexNumber, CultureInfo.InvariantCulture) |> equal (true, 255)
+        Int64.Parse("FF\000", NumberStyles.HexNumber) |> equal 255L
+        Int64.Parse("FF \000", NumberStyles.HexNumber) |> equal 255L
+        Int64.Parse("101\000", NumberStyles.BinaryNumber) |> equal 5L
+        Int64.TryParse("FF\000", NumberStyles.HexNumber, CultureInfo.InvariantCulture) |> equal (true, 255L)
+        raisedExceptionType (fun () -> Int32.Parse("FF\000 ", NumberStyles.HexNumber)) |> equal "FormatException"
+        raisedExceptionType (fun () -> Int32.Parse("FF \000", NumberStyles.AllowHexSpecifier)) |> equal "FormatException"
+        raisedExceptionType (fun () -> Int64.Parse("F\000F", NumberStyles.HexNumber)) |> equal "FormatException"
+
+    testCase "Integer Parse and TryParse reject invalid NumberStyles" <| fun () ->
+        let invalidStyles =
+            [
+                NumberStyles.HexNumber ||| NumberStyles.AllowLeadingSign
+                NumberStyles.AllowHexSpecifier ||| NumberStyles.AllowDecimalPoint
+                NumberStyles.AllowHexSpecifier ||| NumberStyles.AllowCurrencySymbol
+                NumberStyles.BinaryNumber ||| NumberStyles.AllowLeadingSign
+                NumberStyles.AllowHexSpecifier ||| NumberStyles.AllowBinarySpecifier
+                enum<NumberStyles> 0x800
+                enum<NumberStyles> 0x1000
+                enum<NumberStyles> -1
+            ]
+        for style in invalidStyles do
+            raisedExceptionType (fun () -> Int32.Parse("1", style)) |> equal "ArgumentException"
+            raisedExceptionType (fun () -> Byte.Parse("1", style)) |> equal "ArgumentException"
+            raisedExceptionType (fun () -> Int64.Parse("1", style)) |> equal "ArgumentException"
+            raisedExceptionType (fun () -> Int32.TryParse("1", style, CultureInfo.InvariantCulture)) |> equal "ArgumentException"
+            raisedExceptionType (fun () -> UInt64.TryParse("1", style, CultureInfo.InvariantCulture)) |> equal "ArgumentException"
+            raisedExceptionType (fun () -> Int32.Parse(null, style)) |> equal "ArgumentNullException"
+            raisedExceptionType (fun () -> Int64.Parse(null, style)) |> equal "ArgumentNullException"
+            raisedExceptionType (fun () -> Int32.TryParse(null, style, CultureInfo.InvariantCulture)) |> equal "ArgumentException"
+            raisedExceptionType (fun () -> Int64.TryParse(null, style, CultureInfo.InvariantCulture)) |> equal "ArgumentException"
+        Int32.TryParse(null, NumberStyles.HexNumber, CultureInfo.InvariantCulture) |> equal (false, 0)
+
+    testCase "TryParse sets the out value to zero when it fails" <| fun () ->
+        let i32 = ref 5
+        Int32.TryParse("x", i32) |> equal false
+        i32.Value |> equal 0
+        let u8 = ref 5uy
+        Byte.TryParse("x", u8) |> equal false
+        u8.Value |> equal 0uy
+        let i64 = ref 5L
+        Int64.TryParse("x", i64) |> equal false
+        i64.Value |> equal 0L
+        let f64 = ref 5.0
+        Double.TryParse("x", f64) |> equal false
+        f64.Value |> equal 0.0
+        let f32 = ref 5.0f
+        Single.TryParse("x", f32) |> equal false
+        f32.Value |> equal 0.0f
+        let dec = ref 5M
+        Decimal.TryParse("x", dec) |> equal false
+        dec.Value |> equal 0M
 
     testCase "System.Int32.TryParse works" <| fun () ->
         tryParse Int32.TryParse 0 "1" |> equal (true, 1)

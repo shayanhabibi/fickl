@@ -8,6 +8,38 @@ open Fable.AST.Babel.Patterns
 open Fable.Transforms.Printer
 
 module PrinterExtensions =
+    let regExpLiteralBody (pattern: string) =
+        if pattern.Length = 0 then
+            "(?:)"
+        else
+            let sb = System.Text.StringBuilder()
+            let mutable pendingBackslash = false
+
+            for c in pattern do
+                let lineTerminator =
+                    match c with
+                    | '\n' -> Some @"\n"
+                    | '\r' -> Some @"\r"
+                    | '\u2028' -> Some @"\u2028"
+                    | '\u2029' -> Some @"\u2029"
+                    | _ -> None
+
+                match lineTerminator with
+                | Some escapeSequence ->
+                    sb.Append(escapeSequence) |> ignore
+                    pendingBackslash <- false
+                | None when pendingBackslash ->
+                    sb.Append('\\').Append(c) |> ignore
+                    pendingBackslash <- false
+                | None when c = '\\' -> pendingBackslash <- true
+                | None when c = '/' -> sb.Append(@"\/") |> ignore
+                | None -> sb.Append(c) |> ignore
+
+            if pendingBackslash then
+                sb.Append('\\') |> ignore
+
+            sb.ToString()
+
     type Printer with
 
         member printer.PrintBlock
@@ -927,7 +959,7 @@ module PrinterExtensions =
         member printer.PrintRegExp(pattern, flags, loc) =
             printer.Print("/", ?loc = loc)
             // Note we cannot use Naming.escapeString because it will corrupt the regex pattern
-            printer.Print(Regex.Replace(pattern, @"(?<!\\)\/", @"\/").Replace("\r", @"\r").Replace("\n", @"\n"))
+            printer.Print(regExpLiteralBody pattern)
 
             printer.Print("/")
             printer.Print(flags)
@@ -1364,12 +1396,13 @@ module PrinterExtensions =
 
             // When negating a negative numeric literal (e.g. -(-5)), we must wrap
             // it in parens to avoid emitting --5, which JS parses as a decrement.
+            // -0.0 is printed as "-0" too, but `-0.0 < 0.0` is false, so check its sign.
             let needsParens =
                 not isSuffix
                 && operator = "-"
                 && (
                     match argument with
-                    | Literal(NumericLiteral(value, _)) -> value < 0.0
+                    | Literal(NumericLiteral(value, _)) -> value < 0.0 || (value = 0.0 && 1.0 / value < 0.0)
                     | UnaryExpression(_, op, isSuffix, _) -> op = "-" && not isSuffix
                     | _ -> false
                 )

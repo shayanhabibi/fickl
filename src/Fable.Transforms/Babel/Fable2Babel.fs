@@ -71,7 +71,7 @@ type ModuleDecl(name, ?isPublic, ?isMutable, ?typ, ?doc) =
     member _.Name: string = name
     member _.IsPublic = defaultArg isPublic false
     member _.IsMutable = defaultArg isMutable false
-    member _.Type = defaultArg typ Fable.Any
+    member _.Type: Fable.Type option = typ
     member _.JsDoc: string option = doc
 
 type IBabelCompiler =
@@ -848,11 +848,14 @@ module Reflection =
         | Fable.List genArg -> genericTypeInfo "list" [ genArg ]
         | Fable.Regex -> nonGenericTypeInfo Types.regex
         | Fable.MetaType -> nonGenericTypeInfo Types.type_
-        | Fable.AnonymousRecordType(fieldNames, genArgs, _isStruct) ->
+        | Fable.AnonymousRecordType(fieldNames, genArgs, isStruct) ->
             let genArgs = resolveGenerics genArgs
 
-            List.zip (fieldNames |> Array.toList) genArgs
-            |> List.map (fun (k, t) -> Expression.arrayExpression [| Expression.stringLiteral (k); t |])
+            let fields =
+                List.zip (fieldNames |> Array.toList) genArgs
+                |> List.map (fun (k, t) -> Expression.arrayExpression [| Expression.stringLiteral (k); t |])
+
+            Expression.stringLiteral (getAnonymousRecordName fieldNames isStruct) :: fields
             |> libReflectionCall com ctx None "anonRecord"
         | Fable.DeclaredType(entRef, genArgs) ->
             let fullName = entRef.FullName
@@ -1254,7 +1257,8 @@ module Annotation =
     let makeTypeAnnotationIfTypeScript (com: IBabelCompiler) ctx typ expr =
         if com.IsTypeScript then
             match typ, expr with
-            | Fable.Option _, _ -> makeTypeAnnotation com ctx typ |> Some
+            | Fable.Option _, _
+            | Fable.Any, _ -> makeTypeAnnotation com ctx typ |> Some
             // Use type annotation for NullLiteral and enum cases
             | _, Some(Literal(Literal.StringLiteral _))
             | _, Some(Literal(StringTemplate _))
@@ -2071,55 +2075,6 @@ module Util =
     let getUniqueNameInDeclarationScope (ctx: Context) name =
         getUniqueNameInDeclarationScopeWith ctx (fun _ -> false) name
 
-    let rec isStableForLoopLimit (limit: Fable.Expr) =
-        match limit with
-        | Fable.Value(Fable.NumberConstant _, _) -> true
-        | Fable.IdentExpr ident -> not ident.IsMutable
-        | Fable.Get(Fable.IdentExpr ident, Fable.FieldGet info, _, _) when info.Name = "length" ->
-            match ident.Type with
-            | Fable.String
-            | Fable.Array(_, (Fable.MutableArray | Fable.ImmutableArray)) -> not ident.IsMutable
-            | _ -> false
-        | Fable.Operation(Fable.Unary(_, operand), _, _, _) -> isStableForLoopLimit operand
-        | Fable.Operation(Fable.Binary(_, left, right), _, _, _) ->
-            isStableForLoopLimit left && isStableForLoopLimit right
-        | _ -> false
-
-    let private isMutableArrayLength (com: Compiler) (expr: Fable.Expr) =
-        let isArray =
-            function
-            | Fable.Array(_, (Fable.MutableArray | Fable.ImmutableArray)) -> true
-            | _ -> false
-
-        let isGetterCall (callInfo: Fable.CallInfo) =
-            Option.isNone callInfo.ThisArg && List.isEmpty callInfo.Args
-
-        match expr with
-        | Fable.Get(Fable.IdentExpr ident, Fable.FieldGet info, _, _) when info.Name = "length" ->
-            ident.IsMutable && isArray ident.Type
-        | Fable.Get(Fable.Call(Fable.IdentExpr ident, callInfo, _, _), Fable.FieldGet info, _, _) when
-            info.Name = "length" && isGetterCall callInfo
-            ->
-            ident.IsMutable && isArray ident.Type
-        | Fable.Get(Fable.Call(Fable.Import({ Kind = Fable.MemberImport memberRef }, _, _), callInfo, typ, _),
-                    Fable.FieldGet info,
-                    _,
-                    _) when info.Name = "length" && isGetterCall callInfo && isArray typ ->
-            match com.TryGetMember(memberRef) with
-            | Some memb -> memb.IsValue && memb.IsMutable
-            | None -> false
-        | _ -> false
-
-    let isReReadForLoopLimit (com: Compiler) isUp (limit: Fable.Expr) =
-        match limit with
-        | Fable.Operation(Fable.Binary(BinaryMinus,
-                                       length,
-                                       Fable.Value(Fable.NumberConstant(Fable.NumberValue.Int32 1, _), _)),
-                          _,
-                          _,
-                          _) when isUp -> isMutableArrayLength com length
-        | _ -> false
-
     type NamedTailCallOpportunity(_com: Compiler, ctx, name, args: Fable.Ident list) =
         // Capture the current argument values to prevent delayed references from getting corrupted,
         // for that we use block-scoped ES2015 variable declarations. See #681, #1859
@@ -2220,6 +2175,45 @@ module Util =
     let get r left memberName =
         let expr, isComputed = memberFromNameComputeStrings true memberName
         Expression.memberExpression (left, expr, isComputed, ?loc = r)
+
+    let rec isIdentOrMemberAccess (expr: Expression) =
+        match expr with
+        | Expression.Identifier _ -> true
+        | MemberExpression(object, _, false, _)
+        | MemberExpression(object, Literal(NumericLiteral _), true, _) -> isIdentOrMemberAccess object
+        | _ -> false
+
+    let unwrapNullableOptionValue (com: IBabelCompiler) ctx (typ: Fable.Type) (expr: Expression) =
+        match typ with
+        | Fable.String
+        | Fable.Nullable(Fable.String, _) ->
+            ConditionalExpression(
+                BinaryExpression(
+                    UnaryExpression(expr, "typeof", false, None),
+                    Expression.stringLiteral "string",
+                    "===",
+                    None
+                ),
+                expr,
+                libCall com ctx None "Option" "value" [] [ expr ],
+                None
+            )
+        | _ ->
+            let unwrap nullExpr =
+                ConditionalExpression(
+                    BinaryExpression(expr, libValue com ctx "Option" "someNull", "===", None),
+                    nullExpr,
+                    expr,
+                    None
+                )
+
+            if com.IsTypeScript then
+                AsExpression(
+                    unwrap (AsExpression(Expression.nullLiteral (), AnyTypeAnnotation)),
+                    makeTypeAnnotation com ctx typ
+                )
+            else
+                unwrap (Expression.nullLiteral ())
 
     let getExpr r (object: Expression) (expr: Expression) =
         let expr, isComputed =
@@ -2911,10 +2905,21 @@ module Util =
         let expr = com.TransformAsExpr(ctx, fableExpr)
         getExpr r expr (Expression.stringLiteral ("tag"))
 
+    let private isInt32Expression (e: Expression) =
+        match e with
+        | BinaryExpression(operator = ("|" | "&" | "^" | "<<" | ">>"))
+        | UnaryExpression(operator = "~")
+        | CallExpression(
+            callee = MemberExpression(
+                object = Expression.Identifier(Identifier(name = "Math"))
+                property = Expression.Identifier(Identifier(name = "imul")))) -> true
+        | _ -> false
+
     /// Wrap int expressions with `| 0` to help optimization of JS VMs
     let wrapIntExpression typ (e: Expression) =
         match e, typ with
         | Literal(NumericLiteral(_)), _ -> e
+        | _ when isInt32Expression e -> e
         // TODO: Unsigned ints seem to cause problems, should we check only Int32 here?
         | _, Fable.Number((Int8 | Int16 | Int32), Fable.NumberInfo.Empty) ->
             Expression.binaryExpression (BinaryOrBitwise, e, Expression.numericLiteral (0.))
@@ -3324,6 +3329,7 @@ module Util =
                 if mustWrapOption t || (isStrictOption com isStruct t && not (isNeverNull value)) then
                     libCall com ctx r "Option" "some" [] [ e ]
                 else
+                    // In the default mode JS interop relies on a statically known Some null being None (#5342).
                     e
             | None -> undefined r None
         | Fable.NewRecord(values, ent, genArgs) ->
@@ -5093,6 +5099,11 @@ but thanks to the optimisation done below we get
                 || isStrictOption com isStruct typ
             then
                 libCall com ctx None "Option" "value" [] [ expr ]
+            elif canOptionValueBeNull com typ then
+                if isIdentOrMemberAccess expr && not (canHaveSideEffects com fableExpr) then
+                    unwrapNullableOptionValue com ctx typ expr
+                else
+                    libCall com ctx None "Option" "value" [] [ expr ]
             elif com.IsTypeScript then
                 AsExpression(expr, makeTypeAnnotation com ctx typ)
             else
@@ -6171,7 +6182,8 @@ but thanks to the optimisation done below we get
                 if info.IsMutable && info.IsPublic then
                     None
                 else
-                    makeTypeAnnotationIfTypeScript com ctx info.Type (Some expr)
+                    info.Type
+                    |> Option.bind (fun typ -> makeTypeAnnotationIfTypeScript com ctx typ (Some expr))
 
             Declaration.variableDeclaration (kind, info.Name, init = expr, ?annotation = annotation)
 

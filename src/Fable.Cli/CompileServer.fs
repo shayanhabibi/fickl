@@ -233,9 +233,6 @@ let compile (cliArgs: CliArgs) : Result<unit, string> =
     if changes.Count = 0 && reusable.IsSome then
         Log.always "No source changes since the last compilation (compile server)"
 
-    // Generated Python names count from a process-wide index, which a new process starts at 0
-    Fable.Py.Naming.resetUniqueIndex ()
-
     let exitCode, newState =
         try
             compileInServer state changes |> Async.RunSynchronously

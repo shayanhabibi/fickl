@@ -1,6 +1,8 @@
 module Fable.Tests.Regex
 
 open Util.Testing
+open Fable.Tests.Util
+open System.Collections.Generic
 open System.Text.RegularExpressions
 
 let tests =
@@ -29,6 +31,30 @@ let tests =
         Regex(@"\t").IsMatch("foo\tbar") |> equal true
         Regex("\\t").IsMatch("foo\tbar") |> equal true
         Regex(@"\\t").IsMatch("foo\tbar") |> equal false
+
+    testCase "Literal regex works with an empty pattern" <| fun _ ->
+        Regex("").IsMatch("x") |> equal true
+        Regex("", RegexOptions.IgnoreCase).IsMatch("x") |> equal true
+        Regex("", RegexOptions.Multiline).Replace("ab", "-") |> equal "-a-b-"
+        Regex("", RegexOptions.Singleline).Replace("ab", "-") |> equal "-a-b-"
+        Regex("").Matches("ab").Count |> equal 3
+        Regex("").Replace("ab", "-") |> equal "-a-b-"
+        Regex("").Split("ab") |> equal [| ""; "a"; "b"; "" |]
+
+    testCase "Literal regex works with a slash after an escaped backslash" <| fun _ ->
+        Regex(@"\\/").Replace(@"a\/b", "-") |> equal "a-b"
+        Regex(@"\\\\/").Replace(@"a\\/b", "-") |> equal "a-b"
+
+    testCase "Literal regex works with line and paragraph separators" <| fun _ ->
+        Regex("a\u2028b").IsMatch("a\u2028b") |> equal true
+        Regex("a\u2029b").IsMatch("a\u2029b") |> equal true
+        Regex("a\\\u2028b").IsMatch("a\u2028b") |> equal true
+
+    testCase "Literal regex works with an escaped new line" <| fun _ ->
+        Regex("a\\\nb").IsMatch("a\nb") |> equal true
+        Regex("a\\\rb").IsMatch("a\rb") |> equal true
+        Regex("a\\\r\nb").IsMatch("a\r\nb") |> equal true
+        Regex("a[\\\n]b").IsMatch("a\nb") |> equal true
 
     testCase "Regex.Options works" <| fun _ ->
         let option1 = RegexOptions.IgnoreCase
@@ -159,7 +185,7 @@ let tests =
         let m = Regex.Match(str, "Chapter \d+(\.\d)*")
         m.Groups.Count |> equal 2
 
-    testCase "Members of a failed Match work" <| fun _ ->
+    testCase "A failed Match has an empty value and zero bounds" <| fun _ ->
         let m = Regex("^test/(.*?)$").Match("test")
         m.Success |> equal false
         m.Value |> equal ""
@@ -188,7 +214,7 @@ let tests =
         [ for g in m.Groups -> g.Value ] |> equal [ "" ]
         m.Groups |> Seq.cast<Group> |> Seq.skip 1 |> Seq.length |> equal 0
 
-    testCase "Match.NextMatch works" <| fun _ -> // See fickl#343
+    testCase "Match.NextMatch preserves the starting position and options" <| fun _ -> // See fickl#343
         let all (m: Match) =
             let rec loop acc (m: Match) =
                 if m.Success then
@@ -241,6 +267,119 @@ let tests =
         let m = Regex.Match(str, "Chapter \d+(\.\d)*")
         m.Value |> equal "Chapter 3.4.5.1"
 
+    testCase "Members of a failed Match work" <| fun _ ->
+        let m = Regex("^test/(?<name>.*?)$").Match("test")
+        m.Success |> equal false
+        m.Value |> equal ""
+        m.Index |> equal 0
+        m.Length |> equal 0
+        m.Groups.Count |> equal 1
+        m.Groups.[0].Success |> equal false
+        m.Groups.[1].Value |> equal ""
+        m.Groups.["name"].Success |> equal false
+        [ for g in m.Groups -> g.Success ] |> equal [ false ]
+
+    testCase "A failed Match is not null" <| fun _ ->
+        let m = Regex("(a)(?<name>b)").Match("xyz")
+        isNull m |> equal false
+        (Option.ofObj m).IsSome |> equal true
+        m.ToString() |> equal ""
+        let startAt = Regex("a").Match("ab", 1)
+        isNull startAt |> equal false
+
+    testCase "A failed Match seen as a Group is not a success" <| fun _ ->
+        let tryGroup (g: Group) = if g.Success then Some g.Value else None
+        let m = Regex("(a)(?<name>b)").Match("xyz")
+        tryGroup m |> equal None
+        (m :> Group).Success |> equal false
+        (m :> Group).Value.Length |> equal 0
+        (m :> Group).Length |> equal 0
+        [ m ] |> Seq.cast<Group> |> Seq.map (fun g -> g.Success) |> Seq.toList |> equal [ false ]
+
+    testCase "Match.NextMatch returns a failed Match after the last match" <| fun _ ->
+        let last = Regex("(a)").Match("a").NextMatch()
+        isNull last |> equal false
+        let next = last.NextMatch()
+        isNull next |> equal false
+
+    testCase "Match.ToString returns the matched text" <| fun _ ->
+        let m = Regex("(a)(b)?").Match("xa")
+        m.ToString() |> equal "a"
+        string m |> equal "a"
+
+    testCase "Members of an unmatched Group work" <| fun _ ->
+        let m = Regex("(a)|(b)").Match("b")
+        m.Groups.[1].Success |> equal false
+        m.Groups.[1].Length |> equal 0
+        m.Groups.[2].Length |> equal 1
+        Regex("(?<n>a)").Match("a").Groups.["n"].Value |> equal "a"
+        let gs = m.Groups :> IReadOnlyList<Group>
+        gs.[2].Value |> equal "b"
+        gs.[5].Success |> equal false
+
+    testCase "Match.Groups numbers unnamed groups before named groups" <| fun _ ->
+        let m = Regex("(?<n>a)(b)").Match("ab")
+        m.Groups.[1].Value |> equal "b"
+        m.Groups.[2].Value |> equal "a"
+        m.Groups.["1"].Value |> equal "b"
+        m.Groups.["2"].Success |> equal false
+        [ for g in m.Groups -> g.Value ] |> equal [ "ab"; "b"; "a" ]
+        let m = Regex(@"(a)(?<x>b)(c)(?<y>d)(?:e)(?=[(])[(]\((?<!z)").Match("abcde((")
+        [ for g in m.Groups -> g.Value ] |> equal [ "abcde(("; "a"; "c"; "b"; "d" ]
+
+    testCase "Regex.Replace and Regex.Split number unnamed groups before named groups" <| fun _ ->
+        let r = Regex("(?<n>a)(b)")
+        r.Replace("ab", "$2$1") |> equal "ab"
+        r.Replace("ab", fun (m: Match) -> m.Groups.[1].Value + m.Groups.[2].Value) |> equal "ba"
+        r.Split("xaby") |> equal [| "x"; "b"; "a"; "y" |]
+
+    testCase "Regex.GetGroupNames and Regex.GetGroupNumbers work" <| fun _ ->
+        Regex("abc").GetGroupNames() |> equal [| "0" |]
+        Regex("(a)(b)?").GetGroupNames() |> equal [| "0"; "1"; "2" |]
+        let r = Regex(@"(a)(?<x>b)(c)(?<y>d)(?:e)(?=[(])[(]\((?<!z)")
+        r.GetGroupNames() |> equal [| "0"; "1"; "2"; "x"; "y" |]
+        r.GetGroupNumbers() |> equal [| 0; 1; 2; 3; 4 |]
+
+    testCase "Regex.GroupNameFromNumber and Regex.GroupNumberFromName work" <| fun _ ->
+        let r = Regex("(?<n>a)(b)")
+        [ 0; 1; 2; 3; -1 ] |> List.map r.GroupNameFromNumber |> equal [ "0"; "1"; "n"; ""; "" ]
+        [ "0"; "1"; "n"; "2"; "zz"; "N" ] |> List.map r.GroupNumberFromName |> equal [ 0; 1; 2; -1; -1; -1 ]
+
+    testCase "Group names made of digits are parsed as numbers without named groups" <| fun _ ->
+        let r = Regex("(a)(b)")
+        let m = r.Match("ab")
+        m.Groups.["1"].Value |> equal "a"
+        m.Groups.["01"].Value |> equal "a"
+        m.Groups.["002"].Value |> equal "b"
+        m.Groups.["03"].Success |> equal false
+        m.Groups.["+1"].Success |> equal false
+        [ "01"; "00"; "002"; "03"; "+1"; " 1"; "-1"; "" ] |> List.map r.GroupNumberFromName |> equal [ 1; 0; 2; -1; -1; -1; -1; -1 ]
+        let r = Regex("(?<n>a)(b)")
+        r.GroupNumberFromName "01" |> equal -1
+        r.Match("ab").Groups.["01"].Success |> equal false
+
+    testCase "Regex.Count works" <| fun _ ->
+        Regex("a").Count("banana") |> equal 3
+        Regex("x*").Count("axb") |> equal 4
+        Regex.Count("banana", "A") |> equal 0
+        Regex.Count("banana", "A", RegexOptions.IgnoreCase) |> equal 3
+
+    testCase "Match.Result works" <| fun _ ->
+        let r = Regex("(?<n>a)(b)")
+        r.Match("ab").Result("$2-$1-${n}-$0-$$-$3") |> equal "a-b-a-ab-$-$3"
+        Regex("(a)(b)?").Match("xay").Result("[$2][$1][$`][$'][$&]") |> equal "[][a][x][y][a]"
+        r.Matches("abab").[1].Result("$1") |> equal "b"
+        throwsAnyError (fun () -> r.Match("zz").Result("$1"))
+
+    testCase "Match.Name works" <| fun _ ->
+        Regex("(a)").Match("a").Name |> equal "0"
+
+    testCase "Regex.Matches indexer throws when out of range" <| fun _ ->
+        let ms = Regex("\\d").Matches("1a2")
+        ms.[1].Value |> equal "2"
+        raisedExceptionType (fun () -> ms.[2]) |> equal "ArgumentOutOfRangeException"
+        throwsError "Specified argument was out of the range of valid values. (Parameter 'i')" (fun () -> ms.[-1])
+
     testCase "Regex.Matches indexer getter works" <| fun _ ->
         let str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
         let ms = Regex.Matches(str, "[A-E]", RegexOptions.IgnoreCase)
@@ -287,6 +426,69 @@ let tests =
         test "a\" \\\\\" \\\"\"\" \"b \\\"c\" de\"f\"" pattern ["a"; " \\\\\" \\\"\"\" \"b \\\"c\" de\"f"]
         test "a\" \\\\\" \\\"\"\"a\\sdf\\ \" \"\" \\\\ \\ \\\\\"\" \\\"\"\"b \\\"c\" de\"f\"" pattern ["a"; " \\\\\" \\\"\"\"a\\sdf\\ \" \"\" \\\\ \\ \\\\\"\" \\\"\"\"b \\\"c\" de\"f"]
         test "a\" \\\\\" \\\"\"\"a\\sdf\\  '\"' \\' A\"Sd \\af\\aef '\\ a ' ''\\\\\\\\\"\"\" \"\"\" \" \" |\"\" |\" \"\"\"\" \"\" \\\\ \\ \\\\\"\" \\\"\"\"b \\\"c\" de\"f\"" pattern ["a"; " \\\\\" \\\"\"\"a\\sdf\\  '\"' \\' A\"Sd \\af\\aef '\\ a ' ''\\\\\\\\\"\"\" \"\"\" \" \" |\"\" |\" \"\"\"\" \"\" \\\\ \\ \\\\\"\" \\\"\"\"b \\\"c\" de\"f"]
+
+    testCase "Regex.Matches and Regex.Split move past a surrogate pair after an empty match" <| fun _ ->
+        let lastIndex (ms: MatchCollection) = ms.[ms.Count - 1].Index
+        Regex("").Matches("\U0001F600!") |> lastIndex |> equal 3
+        Regex.Matches("a\U0001F600b", "x*") |> lastIndex |> equal 4
+#if FABLE_COMPILER
+        // A JS regex with the u flag cannot match between the two halves of a surrogate pair, .NET can
+        Regex("").Split("\U0001F600!") |> equal [| ""; "\U0001F600"; "!"; "" |]
+#else
+        Regex("").Split("\U0001F600!") |> equal [| ""; string (char 0xD83D); string (char 0xDE00); "!"; "" |]
+#endif
+
+    testCase "Match.NextMatch works" <| fun _ ->
+        let next = Regex("a").Match("aa").NextMatch()
+        next.Success |> equal true
+        next.Index |> equal 1
+        next.Value |> equal "a"
+        let last = next.NextMatch()
+        last.Success |> equal false
+        last.NextMatch().Success |> equal false
+        Regex("z").Match("ab").NextMatch().Success |> equal false
+
+    testCase "Match.NextMatch gives the same matches as Regex.Matches" <| fun _ ->
+        let allMatches (m: Match) =
+            let res = ResizeArray()
+            let mutable m = m
+            while m.Success && res.Count < 20 do
+                res.Add((m.Index, m.Value))
+                m <- m.NextMatch()
+            List.ofSeq res
+        let test (input: string) (pattern: string) expected =
+            Regex(pattern).Match(input) |> allMatches |> equal expected
+            Regex.Match(input, pattern) |> allMatches |> equal expected
+            Regex(pattern).Matches(input)
+            |> Seq.cast<Match>
+            |> Seq.map (fun m -> m.Index, m.Value)
+            |> Seq.toList
+            |> equal expected
+        test "aa" "a" [ 0, "a"; 1, "a" ]
+        test "baa" "a*" [ 0, ""; 1, "aa"; 3, "" ]
+        test "abc" "b*" [ 0, ""; 1, "b"; 2, ""; 3, "" ]
+        test "ab" "z" []
+        Regex("a").Match("aaba", 1) |> allMatches |> equal [ 1, "a"; 3, "a" ]
+        Regex.Match("xAya", "a", RegexOptions.IgnoreCase) |> allMatches |> equal [ 1, "A"; 3, "a" ]
+        Regex("a").Matches("aXaXa").[1] |> allMatches |> equal [ 2, "a"; 4, "a" ]
+
+    testCase "Match.NextMatch moves past a surrogate pair after an empty match" <| fun _ ->
+        let input = "a\U0001F600b"
+        let mutable m = Regex("x*").Match(input)
+        let mutable lastIndex = -1
+        let mutable count = 0
+        while m.Success && count < 20 do
+            lastIndex <- m.Index
+            count <- count + 1
+            m <- m.NextMatch()
+        m.Success |> equal false
+        lastIndex |> equal input.Length
+
+    testCase "Match.NextMatch works in a Regex.Replace evaluator" <| fun _ ->
+        Regex("a").Replace("aXa", fun (m: Match) ->
+            let next = m.NextMatch()
+            if next.Success then string next.Index else "-")
+        |> equal "2X-"
 
     testCase "Regex.Split works" <| fun _ ->
         let test str expected =
@@ -367,6 +569,137 @@ let tests =
             |> equal expected
         test 0 "ab3ab2ab3abcabcabCCCcabcabc"
         test 10 "abcCcabCCab3ab1ab1abCCCcabcabc"
+
+    testCase "Regex static methods with a timeout work" <| fun _ ->
+        let timeout = System.TimeSpan.FromSeconds 1.
+        Regex.Replace("abab", "b", "X", RegexOptions.None, timeout) |> equal "aXaX"
+        Regex.Replace("abab", "b", (fun (m: Match) -> string m.Index), RegexOptions.None, timeout) |> equal "a1a3"
+        Regex.Split("abab", "b", RegexOptions.None, timeout) |> equal [| "a"; "a"; "" |]
+        let mutable calls = 0
+        let countedTimeout () =
+            calls <- calls + 1
+            timeout
+        Regex.IsMatch("abab", "b", RegexOptions.None, countedTimeout ()) |> equal true
+        calls |> equal 1
+
+    testCase "Regex.Replace and Regex.Split throw when count is out of range" <| fun _ ->
+        let r = Regex("b")
+        let msg = "Count cannot be less than -1. (Parameter 'count')"
+        throwsError msg (fun () -> r.Replace("abab", "X", -2))
+        throwsError msg (fun () -> r.Replace("abab", MatchEvaluator(fun _ -> "X"), -2))
+        throwsError msg (fun () -> r.Replace("abab", "X", -2, 9))
+        throwsError msg (fun () -> r.Split("abab", -1))
+        throwsError msg (fun () -> r.Split("abab", -1, 9))
+        r.Replace("abab", "X", -1) |> equal "aXaX"
+        r.Replace("abab", "X", 0) |> equal "abab"
+        r.Split("abab", 0) |> equal [| "a"; "a"; "" |]
+        r.Split("abab", 1) |> equal [| "abab" |]
+
+    testCase "Regex methods throw when startat is out of range" <| fun _ ->
+        let r = Regex("b")
+        let msg = "Start index cannot be less than 0 or greater than input length. (Parameter 'startat')"
+        for startat in [ -1; 5 ] do
+            throwsError msg (fun () -> r.Replace("abab", "X", 1, startat))
+            throwsError msg (fun () -> r.Replace("abab", MatchEvaluator(fun _ -> "X"), 1, startat))
+            throwsError msg (fun () -> r.Replace("abab", "X", 0, startat))
+            throwsError msg (fun () -> r.Split("abab", 2, startat))
+            throwsError msg (fun () -> r.Split("abab", 1, startat))
+            throwsError msg (fun () -> r.Match("abab", startat).Success)
+            throwsError msg (fun () -> r.Matches("abab", startat).Count)
+            throwsError msg (fun () -> r.IsMatch("abab", startat))
+        r.Replace("abab", "X", 1, 4) |> equal "abab"
+        r.Split("abab", 2, 4) |> equal [| "abab" |]
+        r.Match("abab", 4).Success |> equal false
+        r.Matches("abab", 4).Count |> equal 0
+        r.IsMatch("abab", 4) |> equal false
+        Regex("$").IsMatch("abab", 4) |> equal true
+
+    testCase "Regex.Replace inserts nothing when the evaluator returns null" <| fun _ ->
+        let r = Regex("b")
+        r.Replace("abab", MatchEvaluator(fun _ -> null)) |> equal "aa"
+        r.Replace("abab", MatchEvaluator(fun _ -> null), 1) |> equal "aab"
+        r.Replace("abab", MatchEvaluator(fun _ -> null), 5, 2) |> equal "aba"
+        Regex.Replace("abab", "b", MatchEvaluator(fun _ -> null)) |> equal "aa"
+        Regex.Replace("abab", "b", MatchEvaluator(fun m -> if m.Index = 1 then null else "X")) |> equal "aaX"
+
+    testCase "Regex throws when the timeout is out of range" <| fun _ ->
+        let msg = "Specified argument was out of the range of valid values. (Parameter 'matchTimeout')"
+        let fromMs (ms: float) = System.TimeSpan.FromMilliseconds ms
+        for timeout in [ System.TimeSpan.FromSeconds -1.; System.TimeSpan.Zero; fromMs -2.; fromMs 2147483647. ] do
+            throwsError msg (fun () -> Regex("b", RegexOptions.None, timeout))
+            throwsError msg (fun () -> Regex.IsMatch("abab", "b", RegexOptions.None, timeout))
+            throwsError msg (fun () -> Regex.Match("abab", "b", RegexOptions.None, timeout))
+            throwsError msg (fun () -> Regex.Matches("abab", "b", RegexOptions.None, timeout))
+            throwsError msg (fun () -> Regex.Replace("abab", "b", "X", RegexOptions.None, timeout))
+            throwsError msg (fun () -> Regex.Replace("abab", "b", MatchEvaluator(fun _ -> "X"), RegexOptions.None, timeout))
+            throwsError msg (fun () -> Regex.Split("abab", "b", RegexOptions.None, timeout))
+        throwsError msg (fun () -> Regex("b", RegexOptions.None, System.TimeSpan.Zero))
+        throwsError msg (fun () -> Regex.IsMatch("abab", "b", RegexOptions.None, System.TimeSpan.Zero))
+        throwsError msg (fun () -> Regex.Replace("abab", "b", "X", RegexOptions.None, System.TimeSpan.Zero))
+        Regex("b", RegexOptions.None, fromMs -1.).IsMatch("abab") |> equal true
+        Regex("b", RegexOptions.None, fromMs 2147483646.).IsMatch("abab") |> equal true
+        Regex.Replace("abab", "b", "X", RegexOptions.None, fromMs -1.) |> equal "aXaX"
+
+    testCase "Regex.InfiniteMatchTimeout works" <| fun _ ->
+        Regex.InfiniteMatchTimeout.TotalMilliseconds |> equal -1.
+        Regex.InfiniteMatchTimeout |> equal (System.TimeSpan.FromMilliseconds -1.)
+        Regex("b", RegexOptions.None, Regex.InfiniteMatchTimeout).IsMatch("abab") |> equal true
+        Regex.IsMatch("abab", "b", RegexOptions.None, Regex.InfiniteMatchTimeout) |> equal true
+        Regex.Replace("abab", "b", "X", RegexOptions.None, Regex.InfiniteMatchTimeout) |> equal "aXaX"
+        Regex.Split("abab", "b", RegexOptions.None, Regex.InfiniteMatchTimeout) |> equal [| "a"; "a"; "" |]
+        let timeout = Regex.InfiniteMatchTimeout
+        Regex.Matches("abab", "b", RegexOptions.None, timeout).Count |> equal 2
+
+    testCase "Regex evaluates all arguments in order before the timeout check" <| fun _ ->
+        let log = ResizeArray<string>()
+        let logged (name: string) (value: 'T) : 'T =
+            log.Add name
+            value
+        let order () =
+            let res = String.concat "," log
+            log.Clear()
+            res
+        throwsError "inputboom" (fun () -> Regex.IsMatch((failwith "inputboom": string), "b", RegexOptions.None, System.TimeSpan.Zero))
+        throwsError "patternboom" (fun () -> Regex("abab", (failwith "patternboom": RegexOptions), System.TimeSpan.Zero))
+        throwsAnyError (fun () -> Regex.IsMatch(logged "input" "abab", logged "pattern" "b", logged "options" RegexOptions.None, logged "timeout" System.TimeSpan.Zero))
+        order () |> equal "input,pattern,options,timeout"
+        throwsAnyError (fun () -> Regex.Replace(logged "input" "abab", logged "pattern" "b", logged "replacement" "X", RegexOptions.None, System.TimeSpan.Zero))
+        order () |> equal "input,pattern,replacement"
+        throwsAnyError (fun () -> Regex(logged "pattern" "b", logged "options" RegexOptions.None, logged "timeout" System.TimeSpan.Zero))
+        order () |> equal "pattern,options,timeout"
+        let timeout = System.TimeSpan.FromSeconds 1.
+        Regex.IsMatch(logged "input" "abab", logged "pattern" "b", logged "options" RegexOptions.None, logged "timeout" timeout) |> equal true
+        order () |> equal "input,pattern,options,timeout"
+        Regex.Replace(logged "input" "abab", logged "pattern" "b", logged "replacement" "X", logged "options" RegexOptions.None, logged "timeout" timeout) |> equal "aXaX"
+        order () |> equal "input,pattern,replacement,options,timeout"
+        Regex.Split(logged "input" "abab", logged "pattern" "b", logged "options" RegexOptions.None, logged "timeout" timeout) |> equal [| "a"; "a"; "" |]
+        order () |> equal "input,pattern,options,timeout"
+        Regex(logged "pattern" "b", logged "options" RegexOptions.None, logged "timeout" timeout).IsMatch("abab") |> equal true
+        order () |> equal "pattern,options,timeout"
+
+    testCase "Regex.InfiniteMatchTimeout is formatted as a TimeSpan" <| fun _ ->
+        let expected = "-00:00:00.0010000"
+        string Regex.InfiniteMatchTimeout |> equal expected
+        Regex.InfiniteMatchTimeout.ToString() |> equal expected
+        let timeout = Regex.InfiniteMatchTimeout
+        string timeout |> equal expected
+        string System.TimeSpan.Zero |> equal "00:00:00"
+
+    testCase "Regex.Replace with offset matches on the whole input" <| fun _ ->
+        Regex("b").Replace("abcabcabc", (fun (m: Match) -> string m.Index), 2, 3) |> equal "abca4ca7c"
+        Regex("(?<=a)b").Replace("abab", "X", 5, 1) |> equal "aXaX"
+        Regex("^b").Replace("abab", "X", 5, 1) |> equal "abab"
+        Regex("b").Replace("abab", "[$`|$']", 5, 2) |> equal "aba[aba|]"
+        Regex("b").Replace("abab", MatchEvaluator(fun m -> let n = m.NextMatch() in if n.Success then string n.Index else "-"), 1, 1) |> equal "a3ab"
+
+    testCase "Regex methods with startat inside a surrogate pair do not match before startat" <| fun _ ->
+        let high, low = string (char 0xD83D), string (char 0xDE00)
+        Regex(".").Replace("\U0001F600a", "X", 1, 1) |> equal (high + "Xa")
+        Regex("").Replace("\U0001F600", "X", -1, 1) |> equal (high + "X" + low + "X")
+        Regex(".").Match("\U0001F600a", 1).Index |> equal 1
+        Regex(".").Matches("\U0001F600a", 1) |> Seq.cast<Match> |> Seq.map _.Index |> Seq.toList |> equal [1; 2]
+        Regex("^.").IsMatch("\U0001F600a", 1) |> equal false
+        Regex("\U0001F600").Split("\U0001F600x\U0001F600", 0, 1) |> equal [| "\U0001F600x"; "" |]
 
     testCase "Replacing with $0 works" <| fun _ -> // See #1155
         let s = Regex.Replace("1234567890", ".{2}", "$0-")

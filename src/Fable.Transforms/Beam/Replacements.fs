@@ -484,13 +484,27 @@ let private operators
             emitExpr r _t [ compare com r a b; a; b ] "case $0 >= 0 of true -> $1; false -> $2 end"
             |> Some
         else
-            emitExpr r _t [ a; b ] "erlang:max($0, $1)" |> Some
+            match a.Type with
+            | Type.Number((Float16 | Float32 | Float64), _) ->
+                Helper.LibCall(com, "fable_comparison", "max_float", _t, [ a; b ], ?loc = r)
+                |> Some
+            | _ -> emitExpr r _t [ a; b ] "erlang:max($0, $1)" |> Some
     | ("Min" | "Min_"), [ a; b ] ->
         if isFableUnion com a.Type then
-            emitExpr r _t [ compare com r a b; a; b ] "case $0 =< 0 of true -> $1; false -> $2 end"
+            emitExpr r _t [ compare com r a b; a; b ] "case $0 < 0 of true -> $1; false -> $2 end"
             |> Some
         else
-            emitExpr r _t [ a; b ] "erlang:min($0, $1)" |> Some
+            match a.Type with
+            | Type.Number((Float16 | Float32 | Float64), _) ->
+                Helper.LibCall(com, "fable_comparison", "min_float", _t, [ a; b ], ?loc = r)
+                |> Some
+            | Type.Number _
+            | Type.String
+            | Type.Char
+            | Type.Boolean -> emitExpr r _t [ a; b ] "erlang:min($0, $1)" |> Some
+            | _ ->
+                Helper.LibCall(com, "fable_comparison", "min_structural", _t, [ a; b ], ?loc = r)
+                |> Some
     | "Clamp", [ value; min_; max_ ] -> emitExpr r _t [ value; min_; max_ ] "erlang:min(erlang:max($0, $1), $2)" |> Some
     | "Log", [ x; base_ ] -> emitExpr r _t [ x; base_ ] "(math:log($0) / math:log($1))" |> Some
     | "DivRem", [ x; y ] -> emitExpr r _t [ x; y ] "{$0 div $1, $0 rem $1}" |> Some
@@ -589,6 +603,8 @@ let private operators
             | Number(Int64, _) -> "range", "range_int64", addStep args
             | Number(UInt64, _) -> "range", "range_u_int64", addStep args
             | Number(BigInt, _) -> "range", "range_big_int", addStep args
+            | Number(Float32, _) -> "range", "range_single", addStep args
+            | Number(Float64, _) -> "range", "range_float", addStep args
             | _ -> "range", "range_double", addStep args
 
         Helper.LibCall(com, modul, meth, _t, args, info.SignatureArgTypes, ?loc = r)
@@ -3251,8 +3267,14 @@ let private intrinsicFunctions
     | "RangeChar", _ ->
         Helper.LibCall(com, "range", "range_char", t, args, info.SignatureArgTypes, ?loc = r)
         |> Some
-    | ("RangeSByte" | "RangeByte" | "RangeInt16" | "RangeUInt16" | "RangeSingle" | "RangeDouble"), _ ->
+    | ("RangeSByte" | "RangeByte" | "RangeInt16" | "RangeUInt16"), _ ->
         Helper.LibCall(com, "range", "range_double", t, args, info.SignatureArgTypes, ?loc = r)
+        |> Some
+    | "RangeSingle", _ ->
+        Helper.LibCall(com, "range", "range_single", t, args, info.SignatureArgTypes, ?loc = r)
+        |> Some
+    | "RangeDouble", _ ->
+        Helper.LibCall(com, "range", "range_float", t, args, info.SignatureArgTypes, ?loc = r)
         |> Some
     | "RangeInt32", _ ->
         Helper.LibCall(com, "range", "range_int32", t, args, info.SignatureArgTypes, ?loc = r)
@@ -3696,6 +3718,9 @@ let private regex
     // Groups
     | "get_Groups", Some callee, _ ->
         Helper.LibCall(com, "fable_regex", "get_groups", t, [ callee ], ?loc = r)
+        |> Some
+    | "get_Item", Some callee, [ idx ] when info.DeclaringEntityFullName = Types.regexGroupCollection ->
+        Helper.LibCall(com, "fable_regex", "get_group", t, [ callee; idx ], ?loc = r)
         |> Some
     // Collection indexer (MatchCollection, GroupCollection)
     | "get_Item", Some callee, [ idx ] ->
